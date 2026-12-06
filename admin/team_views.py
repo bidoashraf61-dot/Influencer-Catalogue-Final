@@ -40,7 +40,7 @@ def two_step_page(email, setup_secret=None, error=None):
     return _standalone("Two-step sign-in", inner)
 
 
-def reauth_page(nxt, totp_on, again=False, error=None, mailed=False):
+def reauth_page(nxt, totp_on, again=False, error=None, mailed=False, email=""):
     totp = ("<label for='re-otp' style='margin-top:12px'>Code from your authenticator app</label>"
             "<input id='re-otp' name='code' inputmode='numeric' autocomplete='one-time-code' maxlength='6' required>" if totp_on else "")
     body = (ui.header("Confirm it is you", "For keys, deletes, credits and team changes we ask you to confirm again (once every 10 minutes).")
@@ -49,9 +49,12 @@ def reauth_page(nxt, totp_on, again=False, error=None, mailed=False):
             + "<div class='card' style='max-width:460px'>"
             "<form method='post' action='" + u("/reauth") + "'><input type='hidden' name='next' value='" + e(nxt) + "'>"
             "<input type='hidden' name='send_code' value='1'><button class='btn' type='submit'>Email me a code</button></form>"
-            "<form method='post' action='" + u("/reauth") + "' style='margin-top:14px'>"
+            # Say which mailbox gets it (2026-12-06: a shared browser signed in as someone else sent codes to them).
+            + ("<p class='muted' style='margin:8px 0 0'>The code goes to <b>" + e(email) + "</b>, the account signed in here. "
+               "Not you? <a href='" + u("/logout") + "'>Sign out</a> and sign in with your own email.</p>" if email else "")
+            + "<form method='post' action='" + u("/reauth") + "' style='margin-top:14px'>"
             "<input type='hidden' name='next' value='" + e(nxt) + "'>"
-            + ("<div class='note'>Code sent to your email.</div>" if mailed else "")
+            + ("<div class='note'>Code sent to " + (e(email) if email else "your email") + ". Check spam too.</div>" if mailed else "")
             + "<label for='re-mail'>6-digit code from your email</label>"
             "<input id='re-mail' name='mailcode' inputmode='numeric' autocomplete='one-time-code' maxlength='6'" + (" autofocus" if mailed else "") + ">"
             "<details style='margin-top:12px'><summary class='muted'>Use my password instead</summary>"

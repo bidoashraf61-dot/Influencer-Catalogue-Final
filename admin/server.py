@@ -1266,7 +1266,8 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
         if path == "/reauth":
             nxt = query.get("next") or "/"
             return self.send(200, team_views.reauth_page(nxt if nxt.startswith("/") and not nxt.startswith("//") else "/",
-                                                         bool(who["totp_on"]), bool(query.get("again")), "That is not right." if query.get("e") else None, bool(query.get("mailed"))))
+                                                         bool(who["totp_on"]), bool(query.get("again")), "That is not right." if query.get("e") else None, bool(query.get("mailed")),
+                                                         who["email"] if "email" in who.keys() else ""))
         if path in ("/ai", "/ai/history", "/portal", "/portal/user", "/portal/usage.csv", "/portal/chat", "/portal/quote"):
             return self.portal_admin_get(path, query, who)
         if path == "/api/search":
