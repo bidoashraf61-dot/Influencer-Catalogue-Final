@@ -2769,7 +2769,7 @@
       var t = CURATED && CURATED.groupTargets && CURATED.groupTargets[dim] && CURATED.groupTargets[dim][k];
       return t > 0 ? t : 0;
     }
-    function goalHtml(dim, k, n, appr) {
+    function goalHtml(dim, k, n, appr, faces) {
       if (!CURATED || dim === "status") return "";
       var t = targetOf(dim, k), edit = CURATED.canArrange && CFG.api;
       if (!t && !edit) return "";
@@ -2786,7 +2786,12 @@
         : "Approve " + t + (n < t ? " here" + more : " of the " + n + " creators here") + ".";
       var pips = "";
       if (STATUS_ON && t <= 30) {
-        for (var i = 0; i < Math.max(t, appr); i++) pips += '<i class="' + (i < appr ? (i < t ? "on" : "x") : "") + '"></i>';
+        // Each approved creator fills a circle with their own photo (Bido, 2026-12-07); empty circles = still to pick.
+        for (var i = 0; i < Math.max(t, appr); i++) {
+          var f = faces && faces[i];
+          pips += '<i class="' + (i < appr ? (i < t ? "on" : "x") : "") + '"' + (f && f.name ? ' title="' + esc(f.name) + '"' : "") + ">" +
+            (f && f.src ? '<img src="' + esc(f.src) + '" alt="" loading="lazy" decoding="async">' : "") + "</i>";
+        }
         pips = '<span class="cat-goal__pips" aria-hidden="true">' + pips + "</span>";
       }
       var num = STATUS_ON ? '<b>' + appr + '</b><span>/' + t + "</span>" : "<b>" + t + "</b>";
@@ -2813,7 +2818,7 @@
         '<span class="cat-group__n">' + n + (n === 1 ? " creator" : " creators") + "</span>" +
         (pct != null ? '<span class="cat-group__pct">' + pct + "% of the selection</span>" : "") +
         '<button type="button" class="cat-group__fold" data-group-id="' + esc(id) + '" aria-expanded="' + open + '">' + (open ? "Collapse" : "Expand") + CHEVRON + "</button>" +
-        (appr != null ? goalHtml(dim, k, n, appr) : "") + sub + "</header>";
+        (appr != null ? goalHtml(dim, k, n, appr.n, appr.faces) : "") + sub + "</header>";
     }
     // Lay the visible cards out in sections. A creator in two groups shows in
     // both (the second is a copy); clicks are handled on the grid, so copies work.
@@ -2861,8 +2866,16 @@
         var sec = document.createElement("section");
         sec.className = "cat-group" + (groupBy === "status" ? " cat-group--status cat-group--st-" + (ST_KEY[k] || "x") : "");
         sec.setAttribute("data-key", k);
-        var apSeen = {}, appr = 0;
-        top.members[k].forEach(function (c) { var cd = c.dataset.code; if (!apSeen[cd]) { apSeen[cd] = 1; if (statusOf(cd).s === "approved") appr++; } });
+        var apSeen = {}, appr = { n: 0, faces: [] };
+        top.members[k].forEach(function (c) {
+          var cd = c.dataset.code;
+          if (apSeen[cd]) return;
+          apSeen[cd] = 1;
+          if (statusOf(cd).s !== "approved") return;
+          appr.n++;
+          var im = c.querySelector(".cat-card__img"), nm = c.querySelector(".cat-card__name");
+          appr.faces.push({ src: im ? im.getAttribute("src") : "", name: nm ? nm.textContent.trim() : cd });
+        });
         sec.innerHTML = groupHead(groupBy, k, top.count[k], total ? Math.round(100 * top.count[k] / total) : 0, 0, id, appr);
         var body = document.createElement("div");
         body.className = "cat-group__body";
