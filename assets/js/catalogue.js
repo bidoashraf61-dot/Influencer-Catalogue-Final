@@ -2773,22 +2773,25 @@
       if (!CURATED || dim === "status") return "";
       var t = targetOf(dim, k), edit = CURATED.canArrange && CFG.api;
       if (!t && !edit) return "";
-      var pill = "", guide = "";
-      if (t) {
-        var st = !STATUS_ON ? "" : appr >= t ? (appr > t ? " is-over" : " is-done") : "";
-        pill = '<span class="cat-group__goal' + st + '">' + (STATUS_ON ? appr + " of " + t + " approved" : "Approve " + t) + "</span>";
-        var of = t > n ? " here (" + n + " on the list so far, more coming)." : " of the " + n + " here.";
-        guide = !STATUS_ON ? "Approve " + t + of
-          : appr === t ? "Done: " + t + " of " + t + " approved here."
-          : appr > t ? "You approved " + appr + " here; the plan needs " + t + "."
-          : appr ? "Approve " + t + " here: " + (t - appr) + " to go."
-          : "Approve " + t + of;
-        guide = '<p class="cat-group__guide">' + esc(guide) + "</p>";
+      var set = edit ? '<label class="cat-goal__set" title="How many the client should approve in this section. Team only.">' +
+        '<span>' + (t ? "Target" : "Set how many to approve") + '</span><input type="number" class="cat-group__set-in" min="0" max="1000" step="1" inputmode="numeric" placeholder="–" value="' + (t || "") +
+        '" aria-label="How many to approve in ' + esc(k) + '"></label>' : "";
+      if (!t) return '<div class="cat-goal cat-goal--empty">' + set + "</div>";
+      var st = !STATUS_ON ? "" : appr > t ? " is-over" : appr === t ? " is-done" : "";
+      var more = n < t ? " (" + n + " on the list so far, more coming)" : "";
+      var line = !STATUS_ON ? "Approve " + t + (n < t ? " here" + more : " of the " + n + " creators here") + "."
+        : appr > t ? "You approved " + appr + " here. The plan needs " + t + "."
+        : appr === t ? "Done. The plan needs " + t + " and you approved " + t + "."
+        : appr ? (t - appr) + " more to approve here. The plan needs " + t + more + "."
+        : "Approve " + t + (n < t ? " here" + more : " of the " + n + " creators here") + ".";
+      var pips = "";
+      if (STATUS_ON && t <= 30) {
+        for (var i = 0; i < Math.max(t, appr); i++) pips += '<i class="' + (i < appr ? (i < t ? "on" : "x") : "") + '"></i>';
+        pips = '<span class="cat-goal__pips" aria-hidden="true">' + pips + "</span>";
       }
-      var set = edit ? '<label class="cat-group__set" title="How many the client should approve in this section (team only)">Approve' +
-        '<input type="number" class="cat-group__set-in" min="0" max="1000" step="1" inputmode="numeric" placeholder="–" value="' + (t || "") +
-        '" aria-label="How many to approve in ' + esc(k) + '">here</label>' : "";
-      return pill + set + guide;
+      var num = STATUS_ON ? '<b>' + appr + '</b><span>/' + t + "</span>" : "<b>" + t + "</b>";
+      return '<div class="cat-goal' + st + '" role="status" aria-label="' + esc(STATUS_ON ? appr + " of " + t + " approved. " + line : line) + '">' +
+        '<p class="cat-goal__num">' + num + '</p><div class="cat-goal__body"><p class="cat-goal__line">' + esc(line) + "</p>" + pips + "</div>" + set + "</div>";
     }
     function groupHead(dim, k, n, pct, lvl, id, appr) {
       var flag = dim === "country" && k !== NONE_LABEL.country ? flagOf(k) : "";

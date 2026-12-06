@@ -2733,11 +2733,39 @@ html:not(.hv-shared) [data-page="selection"] .cat-selhead__foot .cat-back[hidden
   :is([data-page="selection"], [data-page="selections"], [data-page="intelligence"], [data-page="account"], [data-page="workspace"]) .cat-topbar__links .hv-mods { order: -1; margin-inline-end: auto; }
 }
 
-/* Approve-target per section (Bido, 2026-12-06): pill "1 of 2 approved", team-only number field, guide line. */
-.cat-group__goal { font: 600 13px var(--body); padding: 5px 11px; border-radius: var(--r-pill); border: 1px solid rgba(18,18,18,.25); color: var(--ink); background: var(--white); white-space: nowrap; }
-.cat-group__goal.is-done { background: var(--go); border-color: var(--go); color: var(--white); }
-.cat-group__goal.is-over { background: #fff4e5; border-color: #b35c00; color: #8a4500; }
-.cat-group__set { display: inline-flex; align-items: center; gap: 6px; font: 600 12px var(--body); color: var(--gray); white-space: nowrap; }
-.cat-group__set-in { width: 56px; min-height: 32px; padding: 0 6px; border: 1px solid rgba(18,18,18,.3); border-radius: 8px; font: 600 14px var(--body); color: var(--ink); text-align: center; background: var(--white); }
+/* Approve-target per section (Bido, 2026-12-06; restyled 2026-12-07 for prominence): one band under the
+   section name. Ink while there is work to do, green when the plan is met, orange when over. Pips = one per creator
+   the plan needs, filled as the client approves. */
+.cat-goal { flex-basis: 100%; order: 8; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 20px;
+  margin-top: 4px; padding: 14px 20px; border-radius: var(--r-md); background: var(--ink); color: var(--white); }
+.cat-goal__num { margin: 0; font-family: var(--heading); line-height: .9; color: var(--lime); white-space: nowrap; }
+.cat-goal__num b { font-weight: 400; font-size: 52px; }
+.cat-goal__num span { font-size: 30px; margin-left: 2px; color: rgba(255,255,255,.7); }
+.cat-goal__body { display: grid; gap: 8px; min-width: 0; }
+.cat-goal__line { margin: 0; font: 700 17px/1.3 var(--body); }
+.cat-goal__pips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cat-goal__pips i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255,255,255,.45); }
+.cat-goal__pips i.on { background: var(--lime); border-color: var(--lime); }
+.cat-goal__pips i.x { background: var(--vivid-orange); border-color: var(--vivid-orange); }
+.cat-goal.is-done { background: var(--go); }
+.cat-goal.is-done .cat-goal__num, .cat-goal.is-done .cat-goal__num span { color: var(--white); }
+.cat-goal.is-done .cat-goal__pips i.on { background: var(--white); border-color: var(--white); }
+.cat-goal.is-over { background: #fff1e8; color: var(--ink); box-shadow: inset 0 0 0 2px var(--vivid-orange); }
+.cat-goal.is-over .cat-goal__num { color: #b33f00; }
+.cat-goal.is-over .cat-goal__num span { color: rgba(18,18,18,.6); }
+.cat-goal.is-over .cat-goal__pips i { border-color: rgba(18,18,18,.3); }
+.cat-goal.is-over .cat-goal__pips i.on { background: var(--ink); border-color: var(--ink); }
+.cat-goal--empty { grid-template-columns: auto; justify-content: start; padding: 10px 14px; background: transparent; color: var(--ink);
+  border: 1px dashed rgba(18,18,18,.35); }
+.cat-goal__set { display: inline-flex; align-items: center; gap: 8px; font: 600 12.5px var(--body); color: inherit; opacity: .9; white-space: nowrap; }
+.cat-group__set-in { width: 60px; min-height: 36px; padding: 0 6px; border: 1px solid rgba(18,18,18,.3); border-radius: 10px; font: 700 16px var(--body);
+  color: var(--ink); text-align: center; background: var(--white); }
 .cat-group__set-in:focus-visible { outline: 3px solid var(--vivid-orange); outline-offset: 1px; }
-.cat-group__guide { flex-basis: 100%; order: 8; margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); }
+@media screen and (max-width: 767px) {
+  .cat-goal { grid-template-columns: auto minmax(0, 1fr); padding: 12px 14px; gap: 8px 14px; }
+  .cat-goal__num b { font-size: 42px; }
+  .cat-goal__num span { font-size: 24px; }
+  .cat-goal__line { font-size: 15px; }
+  .cat-goal__set { grid-column: 1 / -1; }
+  .cat-goal--empty .cat-goal__set { grid-column: auto; }
+}
