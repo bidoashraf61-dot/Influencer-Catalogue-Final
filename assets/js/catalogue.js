@@ -2445,6 +2445,8 @@
                         segments: b.segments || {}, groupBy: b.group_by || "", reach: b.reach || {},
                         // Section order HelloVoice set per grouping (Bido, 2026-11-22): {dim: [name, ...]}.
                         groupOrder: b.group_order || {},
+                        // How many to approve per section (Bido, 2026-12-06): {dim: {name: n}}.
+                        groupTargets: b.group_targets || {},
                         // Item 3c (Bido, 25 Oct 2026): tags marked as sub-tags in the admin.
                         tagSubs: b.tag_subs || [],
                         // Views for awareness, likes + comments for engagement / conversion (owner, 2026-10-15).
@@ -2761,7 +2763,33 @@
       });
       return { keys: groupOrder(dim, Object.keys(members), count), members: members, count: count };
     }
-    function groupHead(dim, k, n, pct, lvl, id) {
+    // Approve-target per section (Bido, 2026-12-06): "1 of 2 approved" + a short guide under the name.
+    // HelloVoice owners/admins type the number into the header; everyone else reads it.
+    function targetOf(dim, k) {
+      var t = CURATED && CURATED.groupTargets && CURATED.groupTargets[dim] && CURATED.groupTargets[dim][k];
+      return t > 0 ? t : 0;
+    }
+    function goalHtml(dim, k, n, appr) {
+      if (!CURATED || dim === "status") return "";
+      var t = targetOf(dim, k), edit = CURATED.canArrange && CFG.api;
+      if (!t && !edit) return "";
+      var pill = "", guide = "";
+      if (t) {
+        var st = !STATUS_ON ? "" : appr >= t ? (appr > t ? " is-over" : " is-done") : "";
+        pill = '<span class="cat-group__goal' + st + '">' + (STATUS_ON ? appr + " of " + t + " approved" : "Approve " + t) + "</span>";
+        guide = !STATUS_ON ? "Approve " + t + " of the " + n + " here."
+          : appr === t ? "Done: " + t + " of " + t + " approved here."
+          : appr > t ? "You approved " + appr + " here; the plan needs " + t + "."
+          : appr ? "Approve " + t + " here: " + (t - appr) + " to go."
+          : "Approve " + t + " of the " + n + " here.";
+        guide = '<p class="cat-group__guide">' + esc(guide) + "</p>";
+      }
+      var set = edit ? '<label class="cat-group__set" title="How many the client should approve in this section (team only)">Approve' +
+        '<input type="number" class="cat-group__set-in" min="0" max="1000" step="1" inputmode="numeric" placeholder="–" value="' + (t || "") +
+        '" aria-label="How many to approve in ' + esc(k) + '">here</label>' : "";
+      return pill + set + guide;
+    }
+    function groupHead(dim, k, n, pct, lvl, id, appr) {
       var flag = dim === "country" && k !== NONE_LABEL.country ? flagOf(k) : "";
       var mark = dim === "platform" && ICONS[k] ? '<span class="cat-places__mark ' + (BRAND[k] || "") + '">' + ICONS[k] + "</span>" : "";
       var name = dim === "tier" ? (/^hcp/i.test(k) ? "HCP " + tierLabel(k.replace(/^hcp\s*-\s*/i, "")) : tierLabel(k)) : k;
@@ -2781,7 +2809,7 @@
         '<span class="cat-group__n">' + n + (n === 1 ? " creator" : " creators") + "</span>" +
         (pct != null ? '<span class="cat-group__pct">' + pct + "% of the selection</span>" : "") +
         '<button type="button" class="cat-group__fold" data-group-id="' + esc(id) + '" aria-expanded="' + open + '">' + (open ? "Collapse" : "Expand") + CHEVRON + "</button>" +
-        sub + "</header>";
+        (appr != null ? goalHtml(dim, k, n, appr) : "") + sub + "</header>";
     }
     // Lay the visible cards out in sections. A creator in two groups shows in
     // both (the second is a copy); clicks are handled on the grid, so copies work.
@@ -2829,7 +2857,9 @@
         var sec = document.createElement("section");
         sec.className = "cat-group" + (groupBy === "status" ? " cat-group--status cat-group--st-" + (ST_KEY[k] || "x") : "");
         sec.setAttribute("data-key", k);
-        sec.innerHTML = groupHead(groupBy, k, top.count[k], total ? Math.round(100 * top.count[k] / total) : 0, 0, id);
+        var apSeen = {}, appr = 0;
+        top.members[k].forEach(function (c) { var cd = c.dataset.code; if (!apSeen[cd]) { apSeen[cd] = 1; if (statusOf(cd).s === "approved") appr++; } });
+        sec.innerHTML = groupHead(groupBy, k, top.count[k], total ? Math.round(100 * top.count[k] / total) : 0, 0, id, appr);
         var body = document.createElement("div");
         body.className = "cat-group__body";
         body.hidden = !!collapsed[id];
@@ -2892,6 +2922,27 @@
           else { grid.removeAttribute("data-mv"); window.alert((b && b.message) || "Could not save the section order. Try again."); }
         }, function () { if (seq === mvSeq) { grid.removeAttribute("data-mv"); window.alert("Could not save the section order. Try again."); } });
     }
+    // Approve-target input in the section header (Bido, 2026-12-06): saves on change, then the headers redraw.
+    $("cat-grid").addEventListener("change", function (e) {
+      var inp = e.target.closest && e.target.closest(".cat-group__set-in");
+      if (!inp || !CURATED || !groupBy) return;
+      var sec = inp.closest(".cat-group[data-key]"); if (!sec) return;
+      var name = sec.getAttribute("data-key"), n = Math.max(0, Math.min(1000, parseInt(inp.value, 10) || 0));
+      CURATED.groupTargets = CURATED.groupTargets || {};
+      var d = CURATED.groupTargets[groupBy] = CURATED.groupTargets[groupBy] || {};
+      var was = d[name] || 0;
+      if (n) d[name] = n; else delete d[name];
+      lastLayout = ""; render();
+      fetch(CFG.api + "/api/selection/group-targets", { method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: CURATED.token, dim: groupBy, name: name, n: n }) })
+        .then(function (r) { return r.json().catch(function () { return {}; }); })
+        .then(function (b) {
+          if (b && b.ok) { CURATED.groupTargets = b.group_targets || {}; return; }
+          if (was) d[name] = was; else delete d[name];
+          lastLayout = ""; render();
+          window.alert((b && b.message) || "Could not save the number. Try again.");
+        }, function () { if (was) d[name] = was; else delete d[name]; lastLayout = ""; render(); window.alert("Could not save the number. Try again."); });
+    });
     $("cat-grid").addEventListener("click", function (e) {
       var b = e.target.closest && e.target.closest(".cat-group__up, .cat-group__down");
       if (!b || b.disabled) return;

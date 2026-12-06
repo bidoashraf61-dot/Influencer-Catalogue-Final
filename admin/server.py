@@ -1783,6 +1783,8 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
             return self.api_selection_order()
         if path == "/api/selection/group-order":    # Bido, 2026-11-22: section order, set on the selection page
             return self.api_selection_group_order()
+        if path == "/api/selection/group-targets":  # Bido, 2026-12-06: how many to approve per section
+            return self.api_selection_group_targets()
         if path == "/api/selection/status":
             return self.api_selection_status()
         if path == "/api/report/shares":
@@ -5891,6 +5893,47 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
         db.log("shortlist", reader, self.client_ip(), self.headers.get("User-Agent"), "group-order:%s:%s:%d" % (sel["id"], dim, len(names)))
         return self.send_json(200, {"ok": True, "group_order": cur}, self.cors())
 
+    def api_selection_group_targets(self):
+        """Bido, 2026-12-06: how many creators the client should approve in one section of one grouping, typed
+        into the section header on the selection page. Same gate as the section order. n of 0 or empty clears it."""
+        b = self.json_body()
+        sel = db.selection(token=str(b.get("token") or ""))
+        if sel is None:
+            return self.send_json(404, {"ok": False, "reason": "unknown"}, self.cors())
+        reader = self.selection_viewer(sel["token"])
+        import selfilters as _sf
+        if (self.kam_clients() is not None or not (self.admin_like_for(sel["code_id"], sel["id"])
+                                                   or self.selection_role(sel, reader) == "admin")
+                or not _sf.can_publish(self)):
+            return self.send_json(403, {"ok": False, "reason": "hv_admin_only",
+                                        "message": "Only HelloVoice owners and admins set the number to approve."}, self.cors())
+        dim = str(b.get("dim") or "").strip()[:40]
+        if not dim or not all(ch.isalnum() or ch in "_-" for ch in dim):
+            return self.send_json(400, {"ok": False, "reason": "dim"}, self.cors())
+        name = str(b.get("name") or "").strip()[:120]
+        if not name:
+            return self.send_json(400, {"ok": False, "reason": "name"}, self.cors())
+        try:
+            n = int(b.get("n") or 0)
+        except (TypeError, ValueError):
+            return self.send_json(400, {"ok": False, "reason": "n", "message": "Type a whole number."}, self.cors())
+        if n < 0 or n > 1000:
+            return self.send_json(400, {"ok": False, "reason": "n", "message": "Type a number from 0 to 1000."}, self.cors())
+        cur = json.loads((sel["group_targets"] if "group_targets" in sel.keys() else None) or "{}")
+        d = cur.get(dim) or {}
+        if n:
+            d[name] = n
+        else:
+            d.pop(name, None)
+        if d:
+            cur[dim] = d
+        else:
+            cur.pop(dim, None)
+        with db.connect() as conn:
+            conn.execute("UPDATE selections SET group_targets = ? WHERE id = ?", (json.dumps(cur) if cur else None, sel["id"]))
+        db.log("shortlist", reader, self.client_ip(), self.headers.get("User-Agent"), "group-target:%s:%s:%s:%d" % (sel["id"], dim, name[:40], n))
+        return self.send_json(200, {"ok": True, "group_targets": cur}, self.cors())
+
     def selection_scoring_off(self, sel):
         """True when a selection shows no scores (setting selections_unscored: a list of
         selection ids, or "all" while the scoring logic is being reworked, 2026-10-11)."""
@@ -6808,6 +6851,7 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
                                     "segments": {k: v for k, v in json.loads((sel["segments"] if "segments" in sel.keys() else None) or "{}").items() if k in by and k in codes},
                                     "group_by": (sel["group_by"] if "group_by" in sel.keys() else None) or "",
                                     "group_order": json.loads((sel["group_order"] if "group_order" in sel.keys() else None) or "{}"),
+                                    "group_targets": json.loads((sel["group_targets"] if "group_targets" in sel.keys() else None) or "{}"),
                                     "tag_subs": db.setting("tag_subs") or [],
                                     "brief": {"objective": self.selection_objective(sel), "target": self.selection_target(sel),
                                               "client": self.selection_client(sel)},

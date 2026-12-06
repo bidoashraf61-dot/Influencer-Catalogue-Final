@@ -565,6 +565,10 @@ def migrate(conn):
         # {grouping: [section name, ...]} (Bido, 2026-11-22): the order HelloVoice set for the sections of
         # each grouping on the selection page (Segment, Tags, ...). Names not listed keep the default order after.
         conn.execute("ALTER TABLE selections ADD COLUMN group_order TEXT")
+    if "group_targets" not in sel_cols:
+        # {grouping: {section name: n}} (Bido, 2026-12-06): how many creators the client should approve in each
+        # section; the selection page shows "1 of 2 approved" and a short guide under the section name.
+        conn.execute("ALTER TABLE selections ADD COLUMN group_targets TEXT")
     if "analysis_published" not in sel_cols:
         # Profile analysis gate (owner, 2026-10-15): 1 = everyone who may open this selection sees the full
         # analysis of its creators. Off by default; one-by-one grants (analysis_grants) still count.

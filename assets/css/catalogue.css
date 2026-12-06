@@ -2732,3 +2732,12 @@ html:not(.hv-shared) [data-page="selection"] .cat-selhead__foot .cat-back[hidden
   :is([data-page="selection"], [data-page="selections"], [data-page="intelligence"], [data-page="account"], [data-page="workspace"]) .cat-topbar__links:has(.hv-mods) { flex: 1 1 auto; min-width: 0; }
   :is([data-page="selection"], [data-page="selections"], [data-page="intelligence"], [data-page="account"], [data-page="workspace"]) .cat-topbar__links .hv-mods { order: -1; margin-inline-end: auto; }
 }
+
+/* Approve-target per section (Bido, 2026-12-06): pill "1 of 2 approved", team-only number field, guide line. */
+.cat-group__goal { font: 600 13px var(--body); padding: 5px 11px; border-radius: var(--r-pill); border: 1px solid rgba(18,18,18,.25); color: var(--ink); background: var(--white); white-space: nowrap; }
+.cat-group__goal.is-done { background: var(--go); border-color: var(--go); color: var(--white); }
+.cat-group__goal.is-over { background: #fff4e5; border-color: #b35c00; color: #8a4500; }
+.cat-group__set { display: inline-flex; align-items: center; gap: 6px; font: 600 12px var(--body); color: var(--gray); white-space: nowrap; }
+.cat-group__set-in { width: 56px; min-height: 32px; padding: 0 6px; border: 1px solid rgba(18,18,18,.3); border-radius: 8px; font: 600 14px var(--body); color: var(--ink); text-align: center; background: var(--white); }
+.cat-group__set-in:focus-visible { outline: 3px solid var(--vivid-orange); outline-offset: 1px; }
+.cat-group__guide { flex-basis: 100%; order: 8; margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); }
