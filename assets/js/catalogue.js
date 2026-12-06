@@ -2777,11 +2777,12 @@
       if (t) {
         var st = !STATUS_ON ? "" : appr >= t ? (appr > t ? " is-over" : " is-done") : "";
         pill = '<span class="cat-group__goal' + st + '">' + (STATUS_ON ? appr + " of " + t + " approved" : "Approve " + t) + "</span>";
-        guide = !STATUS_ON ? "Approve " + t + " of the " + n + " here."
+        var of = t > n ? " here (" + n + " on the list so far, more coming)." : " of the " + n + " here.";
+        guide = !STATUS_ON ? "Approve " + t + of
           : appr === t ? "Done: " + t + " of " + t + " approved here."
           : appr > t ? "You approved " + appr + " here; the plan needs " + t + "."
           : appr ? "Approve " + t + " here: " + (t - appr) + " to go."
-          : "Approve " + t + " of the " + n + " here.";
+          : "Approve " + t + of;
         guide = '<p class="cat-group__guide">' + esc(guide) + "</p>";
       }
       var set = edit ? '<label class="cat-group__set" title="How many the client should approve in this section (team only)">Approve' +
