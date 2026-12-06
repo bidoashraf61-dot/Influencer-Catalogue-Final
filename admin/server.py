@@ -1799,6 +1799,8 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
             return self.api_campaign_refresh((b.get("t") or ""), True, "comments" if b.get("what") == "comments" else "posts")
         if path == "/api/campaign/refresh-request":
             return self.api_campaign_refresh_request()
+        if path == "/api/campaign/tracking":
+            return self.api_campaign_tracking()
         if path == "/api/campaign/start":
             return self.api_campaign_start()
         if path == "/api/campaign/build-selection":
@@ -2718,6 +2720,12 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
                 apify.set_paused(not apify.paused())
                 apify.audit(who, "Paused Apify" if apify.paused() else "Resumed Apify")
                 return self.redirect("/apis?tab=apify&ok=" + q("Apify is paused." if apify.paused() else "Apify resumed."))
+            if path == "/apis/campaign-auto":
+                import tracking
+                tracking.set_auto(not tracking.auto_on())
+                apify.audit(who, "Campaign auto-updates " + ("on" if tracking.auto_on() else "off (manual only)"))
+                return self.redirect("/apis?tab=apify&ok=" + q("Campaign updates now run by themselves every day." if tracking.auto_on()
+                                                              else "Campaign updates are manual only: nothing runs by itself."))
             if path == "/apis/run/abort" and jid:
                 ok, msg = apify.abort_run(jid)
                 apify.audit(who, "Stopped run %d" % jid, msg)
@@ -4855,6 +4863,7 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
         comments again. GET = the state ({left, running, last_at, posts{...}, comments{...}}); POST {what} = start.
         Clients share one count of free fetches across both; the team has no limit and sees the Apify cost."""
         import apify
+        import tracking
         k, status = self.viewer_campaign(token, public_ok=not start)
         if k is None:
             return self.send_json(status, {"ok": False, "signin": status == 401}, self.cors())
@@ -4895,7 +4904,12 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
         def sides(team):
             import metrics
             times = sorted({plain_time(j["at_time"]) for j in jobs if j["schedule"] == "daily"} - {None})
-            posts = {"schedule": ("Every day at %s (Riyadh time)" % " and ".join(times)) if times else "Not scheduled",
+            sched = ("Every day at %s (Riyadh time)" % " and ".join(times)) if times else "Not scheduled"
+            if tracking.stopped(k["id"]):
+                sched = "Tracking is stopped"
+            elif not tracking.auto_on():
+                sched = "Manual only: updated when someone presses Fetch now"
+            posts = {"schedule": sched,
                      "next_at": metrics.next_capture(k), "running": running(), "last_at": None}
             with db.connect() as conn:
                 if ids:
@@ -4928,6 +4942,12 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
             limit = self.REFRESH_LIMIT + max(0, extra)         # a team-granted extra comes on top of the free ones
             d = {"ok": True, "limit": limit, "used": used, "unlimited": team,
                  "left": None if team else max(0, limit - used), "running": running(), "last_at": db.refresh_last(k["id"])}
+            stop = tracking.stopped(k["id"])
+            d["tracking"] = {"stopped": bool(stop), "at": stop.get("at") if stop else None,
+                             "by": stop.get("by") if stop else None, "auto": tracking.auto_on(),
+                             "can": self.campaign_role(k) != "view"}
+            if self.campaign_role(k) == "admin":
+                d["alarm"] = tracking.health()        # the team only (owner, 2026-12-06)
             d.update(sides(team))
             d.update(more)
             return self.send_json(200, d, self.cors() + [("Cache-Control", "no-store")])
@@ -4940,6 +4960,9 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
             return state()
         if running():
             return state()
+        if tracking.stopped(k["id"]):
+            return self.send_json(409, {"ok": False, "reason": "stopped",
+                                        "message": "Tracking is stopped for this campaign. Press Resume tracking first."}, self.cors())
         who = self.admin()
         try:
             extra = int((db.setting("campaign_update_extra", {}) or {}).get(str(k["id"]), 0))
@@ -4971,6 +4994,36 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
             conn.execute("UPDATE api_jobs SET at_time = ? WHERE id IN (%s)" % ",".join("?" * len(ids)), ["%02d:%02d" % (lt.tm_hour, lt.tm_min)] + ids)
         db.refresh_log(k["id"], self.signed_in_client(), team, started, "posts")
         return state(started=started, what="posts")
+
+    def api_campaign_tracking(self):
+        """Stop or resume tracking of one campaign (owner, 2026-12-06): the team and anyone who may edit the campaign;
+        not view-only invitees, not public readers. Stopping starts no Apify run of any kind until it is resumed."""
+        import tracking
+        b = self.json_body()
+        k, status = self.viewer_campaign(str(b.get("t") or ""))
+        if k is None:
+            return self.send_json(status, {"ok": False, "signin": status == 401}, self.cors())
+        role = self.campaign_role(k)
+        if getattr(self, "_public_view", False) or role == "view":
+            return self.send_json(403, {"ok": False, "message": "Only people who can edit this campaign can stop its tracking."}, self.cors())
+        stop = bool(b.get("stop"))
+        who = self.admin()
+        if who is not None and "email" in who.keys():
+            by = who["email"]
+        else:
+            cid = self.viewer_code_id()
+            u = self.person_user(cid) if cid is not None else None
+            by = (u["email"] if u is not None else "") or "client"
+        tracking.set_stopped(k["id"], stop, by)
+        db.log("tracking_" + ("stop" if stop else "resume"), self.viewer_code_id(), self.client_ip(),
+               self.headers.get("User-Agent"), "campaign:%d %s" % (k["id"], by))
+        if role != "admin":
+            import notify
+            notify.send("tracking_changed", ['%s %s tracking on the campaign "%s".' % (by, "stopped" if stop else "resumed", k["name"])],
+                        link="/admin/campaigns")
+        s = tracking.stopped(k["id"])
+        return self.send_json(200, {"ok": True, "stopped": bool(s), "at": s.get("at") if s else None,
+                                    "by": s.get("by") if s else None}, self.cors() + [("Cache-Control", "no-store")])
 
     def api_campaign_refresh_request(self):
         """A viewer who used all their free updates asks the team for more: the account manager and the owners are emailed."""

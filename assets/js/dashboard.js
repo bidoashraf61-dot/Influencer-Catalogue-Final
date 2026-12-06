@@ -197,14 +197,17 @@
     var box = document.createElement("div"); box.className = "db-upd";
     box.innerHTML = '<div class="db-upd__cap" role="group" aria-label="Update the data">' + ["posts", "comments"].map(function (w) {
       return '<button type="button" class="db-upd__side" data-upd="' + w + '" aria-haspopup="dialog" aria-expanded="false">' + UPD_IC[w]
-        + '<span class="db-upd__t"><b>' + UPD_W[w][0] + '</b><small data-upd-line="' + w + '">&nbsp;</small></span></button>'; }).join("") + "</div>";
+        + '<span class="db-upd__t"><b>' + UPD_W[w][0] + '</b><small data-upd-line="' + w + '">&nbsp;</small></span></button>'; }).join("") + "</div>"
+      + '<button type="button" class="db-trk" data-trk hidden></button>';
     host.appendChild(box);
     var S = null, pop = null, openW = "", cpoll = null;
     var btn = box.querySelector('[data-upd="posts"]'), label = {};      // request() writes "Request sent" here; the panel says it instead
     function out() { return S && !S.unlimited && S.left === 0; }
     function leftText() { return !S || S.unlimited ? "" : S.left + " of " + S.limit + " free updates left"; }
+    function stopped() { return !!(S && S.tracking && S.tracking.stopped); }
     function line(w) {
       var x = S && S[w]; if (S && S.demo) return "Sample data";
+      if (stopped()) return "Tracking stopped";
       if (!x) return "";
       if (x.running) return w === "posts" ? "Updating now…" : "Reading now…";
       return x.next_at ? "Next " + soon(x.next_at) : x.last_at ? "Last " + ago(x.last_at) : "Not scheduled";
@@ -214,10 +217,53 @@
       ["posts", "comments"].forEach(function (w) {
         var b = box.querySelector('[data-upd="' + w + '"]'), x = s[w] || {};
         box.querySelector('[data-upd-line="' + w + '"]').textContent = line(w);
-        b.classList.toggle("is-busy", !!x.running); b.classList.toggle("is-out", out());
+        b.classList.toggle("is-busy", !!x.running); b.classList.toggle("is-out", out() || stopped());
       });
+      paintTrack(); paintAlarm(s.alarm);
       if (pop && openW) fill(openW);
     }
+    /* Stop / resume tracking (owner, 2026-12-06): the team and anyone who may edit the campaign. Stopped = no Apify run
+       of any kind, scheduled or pressed, until someone resumes. */
+    var trk = box.querySelector("[data-trk]"), TRK_IC = {
+      stop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
+      play: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>' };
+    function paintTrack() {
+      var t = S && S.tracking;
+      if (!t || S.demo || !t.can) { trk.hidden = true; return; }
+      trk.hidden = false; trk.classList.toggle("is-stopped", !!t.stopped);
+      trk.innerHTML = t.stopped ? TRK_IC.play + '<span class="db-upd__t"><b>Resume tracking</b><small>Stopped ' + esc(ago(t.at)) + "</small></span>"
+        : TRK_IC.stop + '<span class="db-upd__t"><b>Stop tracking</b><small>' + (t.auto ? "Daily + manual" : "Manual only") + "</small></span>";
+      trk.setAttribute("aria-label", t.stopped ? "Resume tracking this campaign" : "Stop tracking this campaign");
+    }
+    function paintAlarm(a) {
+      var old = $("db-alarm"), grid = $("db-grid");
+      if (!a || a.ok || !grid) { if (old) old.remove(); return; }
+      var el = old || document.createElement("div");
+      el.id = "db-alarm"; el.className = "db-alarm"; el.setAttribute("role", "alert");
+      el.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20z"/><path d="M12 10v4.5M12 17.5v.01"/></svg>'
+        + '<div><p class="db-alarm__h">Tracking has stopped: Apify cannot fetch <span class="db-alarm__tag">Team only</span></p><ul>'
+        + (a.problems || []).map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></div>";
+      if (!old) grid.parentNode.insertBefore(el, grid);
+    }
+    function setTracking(stop) {
+      trk.disabled = true;
+      return postJSON("/api/campaign/tracking", { t: TOKEN, stop: !!stop }).then(function (r) {
+        trk.disabled = false;
+        if (!r.b || !r.b.ok) { alert((r.b && r.b.message) || "Could not change tracking. Try again."); return; }
+        return state();
+      }, function () { trk.disabled = false; });
+    }
+    trk.addEventListener("click", function () {
+      if (stopped()) return setTracking(false);
+      shut();
+      var m = modal("db-req");
+      m.card.innerHTML = '<h3 class="db-req__h">Stop tracking this campaign?</h3>'
+        + '<p class="db-req__p">No numbers or comments will be fetched for it, by schedule or by the Update buttons, until someone presses <b>Resume tracking</b>. What is already on the dashboard stays.</p>'
+        + '<div class="db-req__row"><button type="button" class="db-upd__btn db-trk__go" id="db-trk-go">' + TRK_IC.stop + '<span>Stop tracking</span></button><button type="button" class="db-req__x" id="db-trk-x">Cancel</button></div>';
+      var go = m.card.querySelector("#db-trk-go"); go.focus();
+      m.card.querySelector("#db-trk-x").addEventListener("click", m.close);
+      go.addEventListener("click", function () { go.disabled = true; setTracking(true).then(m.close, m.close); });
+    });
     function state() { return get("/api/campaign/refresh?t=" + encodeURIComponent(TOKEN)).then(function (s) { paint(s); return s; }); }
     state().catch(function () {});
     function shut() {
@@ -236,6 +282,7 @@
     function fill(w) {
       var x = (S && S[w]) || {}, team = S && S.unlimited && !S.demo, busy = !!x.running, msg = pop.querySelector(".db-pop__msg"), keep = msg ? msg.textContent : "";
       var go = S && S.demo ? '<p class="db-pop__note">This is a demo campaign: its numbers are sample data, so there is nothing to fetch.</p>'
+        : stopped() ? '<p class="db-pop__note">Tracking is stopped for this campaign, so nothing is fetched. Press <b>Resume tracking</b> to fetch again.</p>'
         : out() ? '<button type="button" class="db-upd__btn db-pop__go" data-go="more">Request more updates</button>'
         : '<button type="button" class="db-upd__btn db-pop__go" data-go="' + w + '"' + (busy ? " disabled" : "") + ">" + UPD_IC[w]
           + "<span>" + (busy ? (w === "posts" ? "Updating…" : "Reading comments…") : "Fetch now" + (team && x.est != null ? " · about " + usd(x.est) : "")) + "</span></button>";

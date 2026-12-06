@@ -1415,6 +1415,9 @@ def audience_mix(creators, reach_by_code, target=None):
 def next_capture(campaign):
     """When this campaign's posts are next captured by a scheduled job (epoch seconds, Riyadh slots), or None."""
     import time as _t
+    import tracking
+    if not tracking.scheduled(campaign["id"]):
+        return None                     # manual only, or tracking stopped: nothing runs by itself
     now = db.now()
     best = None
     with db.connect() as conn:

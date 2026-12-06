@@ -256,8 +256,9 @@ def ensure_reads(cid=None, now=None):
         conn.execute("UPDATE comment_reads SET status = 'skipped', message = 'Replaced by the weekly read' "
                      "WHERE status = 'due' AND read_no < ?", (WEEK_NO,))
         camps = conn.execute("SELECT * FROM campaigns WHERE status = 'live'" + (" AND id = %d" % int(cid) if cid else "")).fetchall()
+        import tracking
         for k in camps:
-            if _is_sample(k):
+            if _is_sample(k) or tracking.stopped(k["id"]):
                 continue
             rows = [c for c in conn.execute("SELECT id, platform, posted_at FROM content WHERE campaign_id = ? AND hidden = 0 "
                                             "AND section = 'campaign' AND posted_at IS NOT NULL", (k["id"],)).fetchall()
@@ -353,7 +354,11 @@ def fetch_now(cid):
     (the day-7 read, when still to come, stays on its date); one never read has its first read brought forward.
     Returns how many videos were queued."""
     init()
-    ensure_reads(cid)
+    import tracking
+    if tracking.stopped(cid):
+        return 0
+    if tracking.auto_on():
+        ensure_reads(cid)
     t, n = db.now(), 0
     with db.connect() as conn:
         for v in _videos(conn, cid):
@@ -372,14 +377,14 @@ def fetch_now(cid):
             conn.execute("UPDATE comment_reads SET status = 'due', due_at = ?, message = NULL WHERE id = ?", (t, pick["id"]))
             n += 1
     if n:
-        threading.Thread(target=_kick, daemon=True).start()
+        threading.Thread(target=_kick, args=(int(cid),), daemon=True).start()
     return n
 
 
-def _kick():
+def _kick(cid=None):
     try:
         with _lock:
-            start_due()
+            start_due(cid=cid)
     except Exception as exc:
         print("comments: manual fetch failed to start:", repr(exc)[:160], flush=True)
 
@@ -388,8 +393,12 @@ def schedule_info(k, since=None):
     """What the dashboard says about comment reads: the schedule in words, last and next read, whether one is running,
     and (for a manual fetch made at `since`) what its runs cost."""
     init()
+    import tracking
     end = _week_end(k, weekly_until())
     words = "Read once a week, every 7 days from the first video" + (", until " + time.strftime("%-d %b", time.gmtime(end)) if end else "")
+    manual = not tracking.scheduled(k["id"])
+    if manual:
+        words = "Tracking is stopped" if tracking.stopped(k["id"]) else "Manual only: read when someone presses Fetch now"
     with db.connect() as conn:
         # a read sent again keeps its last finish time, so "last update" survives a manual fetch
         last = conn.execute("SELECT MAX(finished_at) FROM comment_reads WHERE campaign_id = ? AND status != 'failed'", (k["id"],)).fetchone()[0]
@@ -397,7 +406,9 @@ def schedule_info(k, since=None):
         running = bool(conn.execute("SELECT 1 FROM comment_reads WHERE campaign_id = ? AND status = 'running'", (k["id"],)).fetchone())
         stored = conn.execute("SELECT COUNT(*) FROM comments WHERE campaign_id = ?", (k["id"],)).fetchone()[0]
         pending_ai = conn.execute("SELECT COUNT(*) FROM comments WHERE campaign_id = ? AND sentiment IS NULL", (k["id"],)).fetchone()[0]
-        if not nxt:
+        if manual:
+            nxt = None
+        elif not nxt:
             nxt = next_week_read(k)
         cost = None
         if since:
@@ -421,8 +432,9 @@ def _expected(conn, content_id):
     return int(r["comments"]) if r and r["comments"] else 40
 
 
-def start_due(now=None):
-    """One Apify run per platform and read number for everything due."""
+def start_due(now=None, cid=None):
+    """One Apify run per platform and read number for everything due (``cid``: only that campaign's).
+    A campaign whose tracking is stopped is never started."""
     import apify
     init()
     now = now or db.now()
@@ -431,7 +443,10 @@ def start_due(now=None):
     started = 0
     with db.connect() as conn:
         due = conn.execute("SELECT r.*, c.url FROM comment_reads r JOIN content c ON c.id = r.content_id "
-                           "WHERE r.status = 'due' AND r.due_at <= ? ORDER BY r.due_at LIMIT 200", (now,)).fetchall()
+                           "WHERE r.status = 'due' AND r.due_at <= ?" + (" AND r.campaign_id = %d" % int(cid) if cid else "")
+                           + " ORDER BY r.due_at LIMIT 200", (now,)).fetchall()
+    import tracking
+    due = [r for r in due if not tracking.stopped(r["campaign_id"])]
     groups = {}
     with db.connect() as conn:
         for r in due:
@@ -731,10 +746,13 @@ def catch_up():
 
 
 def tick():
+    import tracking
     with _lock:
-        ensure_reads()                 # weekly reads cover every campaign now (weekly_rereads is no longer run)
+        auto = tracking.auto_on()
+        if auto:
+            ensure_reads()             # weekly reads cover every campaign now (weekly_rereads is no longer run)
         saved = poll_runs()
-        started = start_due()
+        started = start_due() if auto else 0   # manual only (owner, 2026-12-06): Update comments starts its own reads
         read, _ = classify_pending()
         translate_labels()
     return {"saved": saved, "started": started, "read": read}

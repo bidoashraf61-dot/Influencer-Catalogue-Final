@@ -343,9 +343,10 @@ def tick(now=None):
     """One pass over every campaign. Safe to run any number of times."""
     now = now or db.now()
     sent, nexts = 0, 0
+    import tracking
     for k in db.list_campaigns():
         try:
-            if weekly(k, now):
+            if tracking.scheduled(k["id"]) and weekly(k, now):    # manual only / stopped: no weekly bell (owner, 2026-12-06)
                 sent += 1
             if ended(k, now) and (not k["ends_at"] or now <= k["ends_at"] + NEXT_WINDOW_DAYS * 86400):
                 if next_time(k, notify=True, now=now) is not None:

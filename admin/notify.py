@@ -16,7 +16,9 @@ EVENTS = {"signup": "New client", "brief": "New brief", "quote": "Quote request"
           "creator_request": "Creator requested", "access_request": "Access requested",
           "kam_assign": "Handed to you", "campaign_started": "Campaign started by a client",
           "comment_flags": "Comments need a look", "brief_slow": "AI shortlist was slow",
-          "report_opened": "Client opened a report", "study_note": "Client note on a creator"}
+          "report_opened": "Client opened a report", "study_note": "Client note on a creator",
+          "apify_down": "Campaign tracking stopped: Apify problem", "apify_ok": "Apify working again",
+          "tracking_changed": "Campaign tracking stopped or resumed"}
 
 
 def recipients(kam=None):
@@ -56,7 +58,7 @@ def send(event, lines, kam=None, link=None, also=None):
     """Fire and forget. ``also``: extra addresses for this one message (e.g. the owner)."""
     on = db.setting("notify_events", list(EVENTS)) or []
     # A hand-off from Helvi follows "quote" for teams that saved an event list before it existed.
-    if event not in on and event not in ("kam_assign", "campaign_started", "comment_flags", "brief_slow", "report_opened", "study_note") and not (event == "handoff" and "quote" in on):
+    if event not in on and event not in ("kam_assign", "campaign_started", "comment_flags", "brief_slow", "report_opened", "study_note", "apify_down", "apify_ok", "tracking_changed") and not (event == "handoff" and "quote" in on):
         return
     to = list(dict.fromkeys(recipients(kam) + [str(a).strip().lower() for a in (also or []) if "@" in str(a)]))
     if to:

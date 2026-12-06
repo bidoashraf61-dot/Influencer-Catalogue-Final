@@ -154,6 +154,7 @@ def health_card():
         "<div><label>Last successful run</label>" + V.ago(h["last_ok"]) + "</div>"
         "<div><label>Running / queued</label>%d / %d</div>" % (h["running"], h["queued"])
         + "<div><label>Failed in the last 24 h</label>%d</div></div>" % h["failed_24h"]
+        + _campaign_auto(u)
         + "<label style='margin-top:10px'>Budget this month: $%.2f of $%.2f (%d%%)</label>" % (spent, bud, pct)
         + "<div style='height:10px;border-radius:6px;background:var(--line,#e5e5e0);overflow:hidden'><div style='height:100%%;width:%d%%;background:%s'></div></div>"
           % (pct, colour) + "</section>")
@@ -337,3 +338,14 @@ def run_page(rid):
                + "' target='_blank' rel='noopener'>Open in Apify</a>" if run["apify_run"] else "") + "</div>" if (run["message"] or run["apify_run"]) else "")
             + ("".join(rows) or "<p class='muted'>No results were kept for this run.</p>"))
     return V.page("APIs", body, "/apis")
+
+
+def _campaign_auto(u):
+    """Campaign updates: manual only (default, owner 2026-12-06) or every day by themselves."""
+    import tracking
+    on = tracking.auto_on()
+    return ("<div class='row' style='margin-top:12px;align-items:center'><div><label>Campaign updates</label>"
+            + ("<span class='pill live'>automatic</span> <span class='muted'>daily capture, weekly comments and weekly client update run by themselves</span>"
+               if on else "<span class='pill'>manual only</span> <span class='muted'>numbers and comments move only when someone presses Update on a campaign dashboard</span>")
+            + "</div><form method='post' action='" + u("/apis/campaign-auto") + "' class='inline'><button class='btn small'>"
+            + ("Make manual only" if on else "Run automatically") + "</button></form></div>")

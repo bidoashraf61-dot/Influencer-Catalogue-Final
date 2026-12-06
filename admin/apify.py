@@ -1582,7 +1582,11 @@ def tick(t=None):
     refresh_all()
     if paused():
         return
+    import tracking
     for job in list_jobs():
+        cid = tracking.job_campaign(job)
+        if cid is not None and not tracking.scheduled(cid):
+            continue                       # manual only, or tracking stopped (owner, 2026-12-06): the dashboard buttons run it
         if _due(job, t):
             if job["kind"] == "post_urls" and not _post_pairs(job):
                 continue                   # a campaign platform with no posts yet: nothing to read, nothing to log
@@ -1595,6 +1599,11 @@ def _loop():
             tick()
         except Exception as ex:            # a bad tick must never stop the scheduler
             print("apify scheduler:", type(ex).__name__, ex, flush=True)
+        try:
+            import tracking
+            tracking.watch()               # tell the team once when capture breaks, once when it works again
+        except Exception as ex:
+            print("apify alarm:", type(ex).__name__, ex, flush=True)
         time.sleep(60)
 
 
