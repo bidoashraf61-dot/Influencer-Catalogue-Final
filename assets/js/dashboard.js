@@ -107,10 +107,10 @@
         R = b.report;
         // Client report links (item 291, report-share.js): the bar's Download PDF is this page's PDF, stamped
         // with when these numbers were read.
-        if (window.HVReport) { window.HVReport.markLoaded(); window.HVReport.pdf = function () { printAll(); }; }
+        if (window.HVReport) { window.HVReport.markLoaded(); window.HVReport.pdf = function (b) { printAll(b); }; }
         $("cat-gate").hidden = true; $("cat-app").hidden = false; document.body.classList.remove("cat-locked", "cat-checking");
         setupHeader(); setupFilters(); renderAll(); setupShare(); watch();
-        // The report's "Download PDF" comes here with &pdf=1: the PDF is built from this page's panels.
+        // &pdf=1 opens straight into the campaign report's PDF.
         if (/[#&]pdf=1/.test(location.hash)) { history.replaceState(null, "", location.pathname + location.hash.replace(/&pdf=1/, "")); printAll(); }
       })
       .catch(function (err) {
@@ -146,8 +146,9 @@
     $("db-verdict").innerHTML = v.label ? '<span class="db-verdict' + (v.grade ? " db-verdict--" + v.grade : "") + '" role="status" title="How the campaign is doing against its targets today">'
       + esc(v.label) + (pc != null ? '<b class="db-verdict__pct">' + pc + "%</b>" : "") + "</span>" : "";
     $("db-report").href = "../#t=" + TOKEN;
-    // The PDF is built here, from every panel of this dashboard, so it always holds all of it (2026-10-23).
+    // Download PDF gives the campaign report's PDF (printAll). A view-only link (share=) cannot open the report page.
     $("db-pdf").href = "#t=" + TOKEN;
+    $("db-pdf").hidden = !!shareTok();
     if (!$("db-pdf").getAttribute("data-wired")) { $("db-pdf").setAttribute("data-wired", "1"); $("db-pdf").addEventListener("click", function (e) { e.preventDefault(); printAll(); }); }
     renderFresh();
   }
@@ -2387,71 +2388,40 @@
     wrap.insertAdjacentHTML("beforeend", run);
     if (toc) [].forEach.call(toc.querySelectorAll("em"), function (em, k) { em.textContent = Math.floor((box(secs[k]).top + SLACK + 5) / PH) + 1; });
   }
-  function printAll() {
-    if (!R) return;
-    var keep = { platform: F.platform, range: F.range, from: F.from, to: F.to, creators: F.creators.slice() };
-    F.platform = ""; F.range = "all"; F.from = ""; F.to = ""; F.creators = [];      // the PDF is always the whole campaign
-    PRINT_W = 660;
-    var old = $("pp"); if (old) old.remove();
-    document.body.classList.add("pp-busy");
-    cmLoad(function () {
-      var n = 0, num2 = function () { n++; return (n < 10 ? "0" : "") + n; };
-      var mixT = (function () { var by = {}; posts().forEach(function (p) { by[p.kind] = (by[p.kind] || 0) + 1; });
-        var parts = Object.keys(by).map(function (k) { return { k: k, n: by[k] }; }).sort(function (a, b) { return b.n - a.n; });
-        return parts.length ? '<div class="db-donut pp-mix">' + donut(parts) + '<div class="db-key">' + parts.map(function (p, i) { return '<div><span class="db-sw" style="background:' + COL[i % COL.length] + '"></span>' + esc(KIND[p.k] || p.k) + "<b>" + p.n + "</b></div>"; }).join("") + "</div></div>" : ""; })();
-      var geo = R.comments && cmPick().n ? PANEL.geo() : "";
-      // A summary page first (design audit, 2026-10-23), then every section on a new page.
-      var body = ppSummary() + ppSec(num2(), "Goals & benchmarks", "Every target, where it should be for the posts published, the forecast and the benchmarks for creators of this size.", PANEL.kpi())
-        + ppSec(num2(), "Creators leaderboard", unscored() ? "Creators ranked by video views, and what each delivered. Not scored: no brief or targets were set." : "Score out of 100 for the campaign's objective, what each creator delivered and every video.", ppPodium() + PANEL.creators())
-        + ppSec(num2(), "Views & engagement", "How the campaign grew, day by day.", PANEL.trend())
-        + (PANEL.did ? ppSec(num2(), "What people did", "Likes, comments, saves and shares, by platform and by creator.", PANEL.did()) : "")
-        + ppSec(num2(), "Platforms & content", "Views, reach and engagement rate on each platform, and the formats published.", PANEL.plat() + (mixT ? "<h3>Content mix</h3>" + mixT : ""))
-        + ppSec(num2(), "What people say", "Viewers' comments under the campaign videos, read by AI. Commenters' names are never stored.", geo || '<p class="db-empty">The comments of this campaign have not been read yet.</p>', geo ? "pp-sec--geo" : "")
-        + ppSec(num2(), "Every post", "Each creator's posts with their numbers. Every card opens the post.", PANEL.posts(false, true))
-        + (R.visibility.clicks === false || (!clicksFor() && !(R.sales && R.sales.totals)) ? "" : ppSec(num2(), R.sales && R.sales.totals ? "Clicks to sales" : "Affiliate clicks", "", PANEL.clicks()))
-        + ppSec(num2(), "Campaign stage", "The scope of work, step by step.", ppStage())
-        + (ppLinks() ? ppSec(num2(), "Video links", "Open any campaign video straight from this PDF.", ppLinks()) : "");
-      var c = R.campaign;
-      var wrap = document.createElement("div"); wrap.id = "pp"; wrap.className = "pp";
-      // The pages are laid out here, not by the browser (ppPaginate), so Safari and Chrome print the same PDF.
-      wrap.innerHTML = '<div class="pp-flow">' + body + "</div>";
-      document.body.appendChild(wrap);
-      // drawers that open on a tap are opened: pace charts drawn, every section and topic shown, the comment browser left out
-      wrap.querySelectorAll("details").forEach(function (d) { d.open = true; });
-      var cmb = wrap.querySelector("#cmb"); if (cmb) { var d = cmb.closest("details") || cmb; d.remove(); }
-      var tv = wrap.querySelector("#db-tv"); if (tv) { tv.id = "pp-tv"; tv.classList.add("is-in"); }
-      cmSamples();
-      ppTidy(wrap);
-      wrap.querySelectorAll("img").forEach(function (i) { i.loading = "eager"; });
-      var waits = [].slice.call(wrap.querySelectorAll("img")).filter(function (i) { return !i.complete; }).map(function (i) {
-        return new Promise(function (ok) { i.addEventListener("load", ok); i.addEventListener("error", function () { i.remove(); ok(); }); }); });
-      if (document.fonts && document.fonts.ready) waits.push(document.fonts.ready);
-      var done = false, title = document.title;
-      function go() {
-        if (done) return; done = true;
-        document.body.classList.remove("pp-busy"); document.body.classList.add("pp-on");
-        window.scrollTo(0, 0);
-        // the Arabic face only starts loading once the report is shown, and the page breaks need its final sizes
-        var ar = document.fonts && document.fonts.load ? Promise.all(["400", "700"].map(function (w) { return document.fonts.load(w + ' 12px "HV Arabic"', "ع"); })) : Promise.resolve();
-        ar.then(null, function () {}).then(function () {
-          try { ppPaginate(wrap); } catch (e) { if (window.console) console.error(e); }
-          // the page headers went in just now: their logo is loaded before the print dialog opens
-          var heads = [].filter.call(wrap.querySelectorAll(".pp-run img"), function (i) { return !i.complete; }).map(function (i) {
-            return new Promise(function (ok) { i.addEventListener("load", ok); i.addEventListener("error", ok); }); });
-          Promise.race([Promise.all(heads), new Promise(function (ok) { setTimeout(ok, 4000); })]).then(function () {
-            document.title = c.name + " — Campaign report";        // the PDF's file name
-            window.print();
-          });
-        });
-      }
-      window.addEventListener("afterprint", function once() {
-        window.removeEventListener("afterprint", once);
-        document.body.classList.remove("pp-on"); document.title = title; PRINT_W = 0;
-        F.platform = keep.platform; F.range = keep.range; F.from = keep.from; F.to = keep.to; F.creators = keep.creators;
-        var w = $("pp"); if (w && !window.__ppKeep) w.remove();
-      });
-      Promise.all(waits).then(go, go); setTimeout(go, 12000);
-    });
+  // One campaign PDF everywhere (Bido 2026-12-07): the report page builds it (campaign.js printWhenReady), so the
+  // dashboard loads that page in a hidden frame, which lays the pages out and opens the print dialog itself.
+  var PDF_RUN = false;
+  function printAll(from) {
+    if (!R || PDF_RUN) return;
+    PDF_RUN = true;
+    var btn = from && from.nodeType ? from : $("db-pdf");               // a client link's bar has its own button
+    var text = btn.querySelector("span") || btn, label = text.textContent, title = document.title;
+    text.textContent = "Preparing PDF…"; btn.setAttribute("aria-busy", "true");
+    document.title = R.campaign.name + " — Campaign report";            // the PDF's file name
+    var old = $("db-pdf-frame"); if (old) old.remove();                  // the last one stays until now: Safari prints late
+    var fr = document.createElement("iframe");
+    fr.id = "db-pdf-frame"; fr.title = "PDF"; fr.setAttribute("aria-hidden", "true"); fr.tabIndex = -1;
+    fr.style.cssText = "position:fixed;left:-12000px;top:0;width:1280px;height:900px;border:0;opacity:0;pointer-events:none";
+    var link = window.HVReport && window.HVReport.shared && window.HV_SHARED ? "&r=" + encodeURIComponent(window.HV_SHARED.token) : "";
+    try { sessionStorage.setItem("hv_print", "1"); } catch (e) {}        // campaign.js: print once the report has drawn
+    fr.src = "../#t=" + encodeURIComponent(TOKEN) + link;
+    document.body.appendChild(fr);
+    var started = false, since = Date.now();
+    function end(failed) {
+      clearInterval(timer);
+      try { sessionStorage.removeItem("hv_print"); } catch (e) {}
+      text.textContent = failed ? "PDF failed, try again" : label; btn.removeAttribute("aria-busy");
+      if (failed) { fr.remove(); setTimeout(function () { text.textContent = label; }, 4000); }
+      setTimeout(function () { document.title = title; }, failed ? 0 : 3000);
+      PDF_RUN = false;
+    }
+    var timer = setInterval(function () {
+      var busy = false;
+      try { busy = fr.contentDocument.documentElement.classList.contains("rp-busy"); } catch (e) {}
+      if (busy) started = true;
+      else if (started) end(false);
+      if (!started && Date.now() - since > 45000) end(true);
+    }, 150);
   }
   window.__hvPrintAll = printAll;
   /* end PDF print */

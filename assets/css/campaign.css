@@ -1483,6 +1483,9 @@ html.rp-busy, html.rp-busy * { cursor: progress !important; }
 #rp .mx-kpi__bar { height: 14px; }
 #rp .mx-kpi__res { font-size: 15px; } #rp .mx-kpi__res b { font-size: 22px; }
 #rp .mx-kpis { gap: 16px !important; }
+/* Three goals do not fit side by side on A4: two, then the third across the row, as the four-goal page reads. */
+#rp .mx-kpis.n3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#rp .mx-kpis.n3 > :last-child { grid-column: 1 / -1; }
 #rp .mx-story--end .mx-stat dd { font-size: 120px; }
 #rp .mx-cc__photo { height: 235px !important; }
 #rp .mx-carousel__track { gap: 16px !important; }
