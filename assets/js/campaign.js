@@ -980,7 +980,16 @@
     // 1 · the cover: the report's own dark header, alone on its page
     newPage("rp-cover", false);
     var bug = document.querySelector("#mx-report .mx-bug");
-    if (bug) { var cw = wrap(bug.parentElement, copy(bug)); body.appendChild(cw); if (!fits(cw)) shrink(cw); }
+    if (bug) {
+      var cw = wrap(bug.parentElement, copy(bug)); body.appendChild(cw);
+      // The cover is centred on its page, so an over-tall one runs off both edges and shrink() cannot see by how much:
+      // it is sized by its own height until the whole of it, result card and circles too, is on the page.
+      var ch = Math.min(body.getBoundingClientRect().height, 1040), z = 1;     // room to spare for Letter paper and wider fonts
+      for (var i = 0; i < 6 && cw.getBoundingClientRect().height > ch; i++) {
+        z = Math.max(0.6, z * ch / cw.getBoundingClientRect().height);
+        cw.style.zoom = z.toFixed(3);
+      }
+    }
 
     // 2 · contents, then every chapter (no timeline; clicks only when tracking links were set up)
     newPage("", true);
