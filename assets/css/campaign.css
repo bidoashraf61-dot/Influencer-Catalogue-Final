@@ -1647,3 +1647,12 @@ html.rp-busy, html.rp-busy * { cursor: progress !important; }
 .mx-gb small { font-size: 8px !important; letter-spacing: .03em !important; max-width: 74px; overflow-wrap: anywhere; line-height: 1.1 !important; }
 #rp .rp-cover .mx-gb { width: 92px !important; height: 92px !important; } #rp .rp-cover .mx-gb b { font-size: 22px; }
 @media (max-width: 700px) { .mx-gb { width: 80px !important; height: 80px !important; } .mx-gb small { font-size: 7.5px !important; max-width: 62px; } }
+/* PDF, large campaigns: a long creator name wraps instead of pushing the last column off the page, and a creator
+   card with many videos drops the view count to its own line instead of cutting it. */
+#rp .mx-table td:has(> .mx-tc) { white-space: normal !important; }
+#rp .mx-table .mx-tc > div { min-width: 0; overflow-wrap: anywhere; }
+#rp .mx-cc__live { display: flex; flex-wrap: wrap; }
+#rp .mx-cc__views { margin-left: auto; }
+/* a long name on a post card wraps inside its card, so it cannot widen the row off the page */
+#rp .mx-post, #rp .mx-post__body, #rp .mx-who, #rp .mx-who > div { min-width: 0; }
+#rp .mx-who > div, #rp .mx-who > div * { white-space: normal; overflow-wrap: anywhere; }

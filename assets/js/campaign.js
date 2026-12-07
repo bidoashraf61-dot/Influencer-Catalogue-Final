@@ -918,10 +918,15 @@
       body.appendChild(w);
       if (fits(w)) return;
       if (node.tagName === "TABLE") { body.removeChild(w); return placeTable(node, po); }
+      // a mood list far longer than a page cannot be drawn small enough: it goes over in parts
+      if (node.matches(".mx-panel") && node.querySelector(".mx-moods") && w.getBoundingClientRect().height > body.getBoundingClientRect().height * 1.15) {
+        body.removeChild(w); return placeMoods(node, po);
+      }
       var kids = [].slice.call(node.children);
       if (!node.matches(ATOM) && kids.length) {
         var cs = d.defaultView.getComputedStyle(node);
-        if (/grid|flex/.test(cs.display) && !/column/.test(cs.flexDirection)) {
+        // (not the box holding the mood lists: its panels go through place() one by one, so a long one can be split)
+        if (/grid|flex/.test(cs.display) && !/column/.test(cs.flexDirection) && !node.querySelector(":scope > .mx-panel .mx-moods")) {
           // a grid or a wrapping row goes over row by row
           var rows = [], tops = [];
           kids.forEach(function (k) { var t = Math.round(k.getBoundingClientRect().top), i = tops.findIndex(function (x) { return Math.abs(x - t) < 6; });
@@ -938,6 +943,21 @@
         return;
       }
       settle(w);
+    }
+    // the panel's rows, page by page: its title on every part, its colour key at the end of each
+    function placeMoods(node, po) {
+      var rows = [].slice.call(node.querySelector(".mx-moods").children);
+      function shell() { var p = node.cloneNode(true); p.querySelector(".mx-moods").innerHTML = ""; return p; }
+      if (body.children.length && room() < 260) turn();
+      var p = shell(), w = wrap(po, p); body.appendChild(w);
+      rows.forEach(function (r) {
+        var list = p.querySelector(".mx-moods");
+        list.appendChild(r);
+        if (fits(w) || list.children.length === 1 && body.children.length === 1) return;
+        list.removeChild(r);
+        if (!list.children.length) body.removeChild(w);
+        turn(); p = shell(); w = wrap(po, p); body.appendChild(w); p.querySelector(".mx-moods").appendChild(r);
+      });
     }
     function placeTable(node, po) {
       var head = node.tHead, rows = node.tBodies[0] ? [].slice.call(node.tBodies[0].rows) : [];
