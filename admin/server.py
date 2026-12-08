@@ -6434,7 +6434,9 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
         if viewer is None and shared is None:
             return self.send(401, b"", "text/plain")
         # Post covers and brand logos are part of the locked analysis.
-        if shared is None and not self.admin_like() and not gating.unlocked(viewer, str(code or "").strip().upper()):
+        # The same team rule as the analysis page itself: an admin portal sign-in sees the pictures too.
+        team_member = self.staff_viewer() and self.kam_clients() is None
+        if shared is None and not self.admin_like() and not team_member and not gating.unlocked(viewer, str(code or "").strip().upper()):
             return self.send(403, b"", "text/plain")
         f = analysis.media_path(code, name)
         if f is None:
