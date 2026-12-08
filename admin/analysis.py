@@ -12,6 +12,7 @@ One workbook can carry many creators â€” every sheet is keyed by creator code â€
 so a whole batch is one upload.
 """
 
+import concurrent.futures
 import copy
 import json
 import re
@@ -527,6 +528,8 @@ def media_path(code, name):
     return f if f.is_file() else None
 
 
+_LOOKUP = concurrent.futures.ThreadPoolExecutor(max_workers=12, thread_name_prefix="post-pic")
+LOOKUP_S = 2.5
 _TT_LIVE = {}      # TikTok picture links, kept a day: the lookup is about a second per post
 
 
@@ -578,12 +581,19 @@ def with_media_urls(data, code, base):
         return ref
     if d.get("photo"):
         d["photo_url"] = url(d.pop("photo"))
+    missing = []
     for key in ("top_posts", "sponsored_posts", "recent_posts"):
         for p in d.get(key) or []:
             p["thumb"] = url(p.get("thumb"))
             # No stored copy: the viewer's browser loads the platform's own picture (nothing is kept on our side).
             if not p["thumb"]:
-                p["live"] = live_picture(p.get("url"))
+                missing.append(p)
+    # TikTok's lookup takes about half a second a post: side by side, and the page never waits more than
+    # LOOKUP_S for them. A late one is cached for the next view; the card still plays the platform's embed.
+    jobs = [(p, _LOOKUP.submit(live_picture, p.get("url"))) for p in missing]
+    concurrent.futures.wait([j for _, j in jobs], timeout=LOOKUP_S)
+    for p, j in jobs:
+        p["live"] = j.result() if j.done() and not j.exception() else None
     for b in d.get("brands") or []:
         b["logo"] = url(b.get("logo"))
     return d
