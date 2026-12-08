@@ -4639,6 +4639,9 @@
         host.id = "sel-statusbar"; host.className = "sel-sbar sel-line"; host.setAttribute("aria-label", "Creators in this selection");
         var anchor = document.querySelector(".cat-grid-section");
         anchor.parentNode.insertBefore(host, anchor);
+        host.addEventListener("change", function (e) {
+          if (e.target.classList.contains("cat-goalall__in")) saveAllGoal(e.target.value);
+        });
         host.addEventListener("click", function (e) {
           var b = e.target.closest("[data-st-filter]");
           if (b) toggleChip(b);
@@ -4659,7 +4662,49 @@
         (STATUS_ON ? ["approved", "rejected", "review", "unavailable"].filter(function (k) { return k === "approved" || k === "review" || stCountsAll[k]; }).map(function (k) {
           return part("st", k, n.st[k] || 0, { review: "under review", approved: "approved", rejected: "rejected", unavailable: "unavailable" }[k], ST_ICON[k]);
         }).join("") : "");
-      setIH(host, '<div class="cat-pad"><div class="cat-container sel-line__in" role="group" aria-label="Show">' + html + "</div></div>");
+      setIH(host, '<div class="cat-pad">' + allGoalHtml() + '<div class="cat-container sel-line__in" role="group" aria-label="Show">' + html + "</div></div>");
+    }
+    // Whole-selection banner (Bido, 2026-12-08): approved, rejected and how many are needed, on every selection.
+    // The number is kept with the section targets, under the reserved grouping "_all".
+    function allGoalHtml() {
+      if (!CURATED || !STATUS_ON) return "";
+      var t = targetOf("_all", "all"), edit = CURATED.canArrange && CFG.api;
+      var of = function (s) { return selected.filter(function (c) { return statusOf(c).s === s; }); };
+      var ok = of("approved"), no = of("rejected"), wait = of("review").length, a = ok.length;
+      var face = function (code, cls) {
+        var card = byCode[code], im = card && card.querySelector("img"), nm = card && card.querySelector(".cat-card__name");
+        var name = nm ? nm.textContent.trim() : code;
+        return '<i class="' + cls + '" title="' + esc(name) + '">' + (im && im.getAttribute("src") ? '<img src="' + esc(im.getAttribute("src")) + '" alt="" loading="lazy" decoding="async">' : "") + "</i>";
+      };
+      var pips = ok.slice(0, 30).map(function (c, i) { return face(c, t && i >= t ? "x" : "on"); }).join("");
+      for (var i = a; t && i < Math.min(t, 30); i++) pips += "<i></i>";
+      var out = no.slice(0, 30).map(function (c) { return face(c, "no"); }).join("");
+      var line = !t ? a + " approved"
+        : a > t ? "You approved " + a + ". The plan needs " + t + "."
+        : a === t ? "Done. The plan needs " + t + " and you approved " + t + "."
+        : (t - a) + " more to approve. The plan needs " + t + (selected.length < t ? " (" + selected.length + " on the list so far)" : "") + ".";
+      var set = edit ? '<label class="cat-goal__set" title="How many creators this selection needs. Team only."><span>' + (t ? "Needed" : "Set how many are needed") +
+        '</span><input type="number" class="cat-group__set-in cat-goalall__in" min="0" max="1000" step="1" inputmode="numeric" placeholder="–" value="' + (t || "") + '" aria-label="How many creators are needed"></label>' : "";
+      var st = !t ? "" : a > t ? " is-over" : a === t ? " is-done" : "";
+      return '<div class="cat-container"><div class="cat-goal cat-goalall' + st + '" role="status">' +
+        '<p class="cat-goal__num"><b>' + a + "</b>" + (t ? "<span>/" + t + "</span>" : "") + "</p>" +
+        '<div class="cat-goal__body"><p class="cat-goal__line">' + esc(line) + "</p>" +
+        '<p class="cat-goalall__sub">' + a + " approved · " + no.length + " rejected · " + wait + " under review</p>" +
+        (pips ? '<span class="cat-goal__pips" aria-hidden="true">' + pips + "</span>" : "") +
+        (out ? '<span class="cat-goalall__out" aria-hidden="true"><b>Rejected</b><span class="cat-goal__pips">' + out + "</span></span>" : "") +
+        "</div>" + set + "</div></div>";
+    }
+    function saveAllGoal(v) {
+      var n = Math.max(0, Math.min(1000, parseInt(v, 10) || 0));
+      var before = JSON.stringify(CURATED.groupTargets || {});
+      CURATED.groupTargets = JSON.parse(before);
+      if (n) CURATED.groupTargets._all = { all: n }; else delete CURATED.groupTargets._all;
+      renderStatusBar();
+      var undo = function (msg) { CURATED.groupTargets = JSON.parse(before); renderStatusBar(); window.alert(msg || "Could not save the number. Try again."); };
+      fetch(CFG.api + "/api/selection/group-targets", { method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: CURATED.token, dim: "_all", name: "all", n: n }) })
+        .then(function (r) { return r.json().catch(function () { return {}; }); })
+        .then(function (b) { if (b && b.ok) { CURATED.groupTargets = b.group_targets || {}; return; } undo(b && b.message); }, function () { undo(); });
     }
     var stCountsAll = {}, lastSaved = true;
     function syncLink() {

@@ -2771,3 +2771,11 @@ html:not(.hv-shared) [data-page="selection"] .cat-selhead__foot .cat-back[hidden
   .cat-goal__set { grid-column: 1 / -1; }
   .cat-goal--empty .cat-goal__set { grid-column: auto; }
 }
+/* Whole-selection banner (2026-12-08): the section band, once for the whole list. */
+.cat-goalall { margin-top: 18px; }
+.cat-goalall__sub { margin: 0; font: 600 13px/1.4 var(--body); opacity: .8; }
+.cat-goalall__out { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.cat-goalall__out > b { font: 600 12px var(--body); text-transform: uppercase; letter-spacing: .06em; }
+.cat-goalall .cat-goal__pips i.no { border: 2px solid #ff5a5a; }
+.cat-goalall .cat-goal__pips i.no img { filter: grayscale(1); opacity: .6; }
+@media screen and (max-width: 767px) { .cat-goalall { grid-template-columns: auto minmax(0, 1fr); } .cat-goalall .cat-goal__set { grid-column: 1 / -1; } }
