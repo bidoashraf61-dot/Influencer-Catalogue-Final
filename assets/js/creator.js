@@ -924,8 +924,14 @@
     if (a.followers != null) tiles.push(["Followers", num(a.followers)]);
     if (a.fake_followers_pct != null) tiles.push(["Fake followers", pct2(a.fake_followers_pct), fakeTag(a.fake_followers_pct, "fake_followers")]);
     if (a.fake_likers_pct != null) tiles.push(["Fake likers", pct2(a.fake_likers_pct), fakeTag(a.fake_likers_pct, "fake_likers")]);
-    if (a.fake_followers_pct == null && a.fake_likers_pct == null) out += '<p class="pp-missing">Fake-follower data is not in this report.</p>';
+    if (!a.fake_locked && a.fake_followers_pct == null && a.fake_likers_pct == null) out += '<p class="pp-missing">Fake-follower data is not in this report.</p>';
     if (tiles.length) out += '<div class="pp-tiles pp-tiles--big">' + tiles.map(function (t) { return '<div class="pp-tile"><span>' + t[0] + "</span><b>" + t[1] + "</b>" + (t[2] || "") + "</div>"; }).join("") + "</div>";
+    if (a.fake_locked) {
+      /* locked by HelloVoice: placeholders only, the real figures are never sent */
+      out += '<div class="pp-fakelock pp-locked"><div class="pp-tiles pp-tiles--big pp-blur" aria-hidden="true">'
+        + '<div class="pp-tile"><span>Fake followers</span><b>00.00%</b></div><div class="pp-tile"><span>Fake likers</span><b>00.00%</b></div></div>'
+        + '<div class="pp-lk__veil"><span>' + hvi("lock") + "Fake followers locked</span></div></div>";
+    }
     var au = a.audience || {}, cards = [];
     if (au.reachability && au.reachability.length) {
       var RL = { "<500": "<500 accounts", "500-1000": "500-1k accounts", "1000-1500": "1k-1.5k accounts", ">1500": ">1.5k accounts" };

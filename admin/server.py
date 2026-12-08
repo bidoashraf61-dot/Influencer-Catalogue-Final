@@ -6329,6 +6329,40 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
         db.delete_analysis(code, plat)
         return self.redirect("/analysis?ok=" + urllib.parse.quote("%sanalysis removed for %s." % ((plat + " ") if plat else "", code)))
 
+    def fake_panel_locked(self, code):
+        """Setting ``fake_locked_selections``: for creators in these selections the fake-follower figures
+        are locked for everyone except the addresses in
+        ``fake_open_emails`` (Bido 2026-12-08)."""
+        sids = db.setting("fake_locked_selections") or []
+        if not sids or self.fake_open_for_me():
+            return False
+        code = str(code or "").strip().upper()
+        with db.connect() as conn:
+            for sid in sids:
+                row = conn.execute("SELECT codes FROM selections WHERE id = ?", (int(sid),)).fetchone()
+                if row and code in json.loads(row[0] or "[]"):
+                    return True
+        return False
+
+    def fake_open_for_me(self):
+        """An admin session or a portal sign-in whose address is listed. Never while viewing as a client."""
+        allowed = {str(e).strip().lower() for e in (db.setting("fake_open_emails") or [])}
+        if not allowed:
+            return False
+        who = self.admin()
+        if who is not None and who["email"].lower() in allowed:
+            return True
+        if self.staff_viewer():
+            u = portal.user_for_code(self.viewer_cookie_id())
+            return bool(u and u["email"] and u["email"].lower() in allowed)
+        return False
+
+    def strip_fake(self, code, analyses):
+        if not self.fake_panel_locked(code):
+            return analyses
+        hide = ("fake_followers_pct", "fake_likers_pct", "fake_followers_dist", "real_people_pct", "credibility_pct")
+        return {p: dict({k: v for k, v in d.items() if k not in hide}, fake_locked=True) for p, d in analyses.items()}
+
     def api_creator(self, code):
         """One creator for the analysis page: the public card facts always,
         the full analysis when one is uploaded."""
@@ -6352,7 +6386,7 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
                     "profiles": db.split_profiles(r["profiles"]), "band": metrics.band_of(r["followers"])}
             gate = {"state": "unlocked", "headline": gating.headline(card, every), "sample_full": False, "shared": True}
             out = {"ok": True, "creator": card, "platforms": plats, "requested": [], "gate": gate,
-                   "analyses": {p: analysis.with_media_urls(a["data"], r["code"], BASE) for p, a in every.items()},
+                   "analyses": self.strip_fake(r["code"], {p: analysis.with_media_urls(a["data"], r["code"], BASE) for p, a in every.items()}),
                    "benchmarks": metrics.benchmarks(), "public": True,
                    "shared": {"label": shared["label"] or "", "expires_at": shared["expires_at"]}}
             return self.send_json(200, self.public_strip(out), self.cors() + [("Cache-Control", "no-store")])
@@ -6386,8 +6420,8 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
                                   self.cors() + [("Cache-Control", "no-store")])
         return self.send_json(200, {"ok": True, "creator": card,
                                     "platforms": plats,
-                                    "analyses": {p: analysis.with_media_urls(a["data"], r["code"], BASE)
-                                                 for p, a in every.items()},
+                                    "analyses": self.strip_fake(r["code"], {p: analysis.with_media_urls(a["data"], r["code"], BASE)
+                                                                           for p, a in every.items()}),
                                     "requested": asked, "gate": gate,
                                     "benchmarks": metrics.benchmarks()},
                               self.cors() + [("Cache-Control", "no-store")])
