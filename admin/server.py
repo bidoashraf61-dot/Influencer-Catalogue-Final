@@ -1355,7 +1355,9 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
             country = query.get("country") if query.get("country") in industry.COUNTRIES else None
             row = industry.next_in_queue(country, query.get("after"))
             card = industry.review_card(row, BASE) if row is not None else None
-            return self.send(200, industry_views.review_page(card, industry.queue_counts(country), country, query.get("ok"), query.get("e")))
+            import ai_niche
+            box = industry_views.ai_box(ai_niche.waiting(), ai_niche.running(), ai_niche.JOB["message"])
+            return self.send(200, industry_views.review_page(card, industry.queue_counts(country), country, query.get("ok"), query.get("e"), box))
         if path == "/roster/export":
             only = {c.strip().upper() for c in (query.get("codes") or "").split(",") if c.strip()} or None
             return self.send(200, self.roster_csv(only), "text/csv; charset=utf-8",
@@ -2058,6 +2060,8 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
             return self.post_roster_save()
         if path == "/roster/review":
             return self.post_roster_review()
+        if path == "/roster/review/ai":
+            return self.post_roster_review_ai()
         if path == "/selections/new":
             return self.post_selection_new()
         if path == "/selections/save":
@@ -3158,6 +3162,16 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
                 return self.send_json(200, {"ok": True, "message": "%s has ended." % k["name"]})
             return no("That move is not possible from here.")
         return no("Unknown card.")
+
+    def post_roster_review_ai(self):
+        import ai_niche
+        import gemini
+        if not gemini.configured():
+            return self.redirect("/roster/review?e=" + urllib.parse.quote("Gemini is not set up: save its key in Client portal > Settings & keys."))
+        who = self.admin()
+        started = ai_niche.start((who["email"] if who else "") or "")
+        return self.redirect("/roster/review?ok=" + urllib.parse.quote(
+            "AI check started in the background: a few minutes." if started else "The AI check is already running."))
 
     def post_roster_review(self):
         f = self.form_body(multi=("ind_subs", "ind_also"))

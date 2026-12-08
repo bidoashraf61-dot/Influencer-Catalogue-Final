@@ -75,7 +75,7 @@ def form_section(c):
             + _SUB_JS % json.dumps(industry.SUBS, ensure_ascii=False))
 
 
-def review_page(card, counts, country=None, ok=None, err=None):
+def review_page(card, counts, country=None, ok=None, err=None, ai_box=""):
     filt = "".join("<a class='pill%s' href='%s'>%s</a>" % (" live" if (k or None) == country else "", u("/roster/review") + ("?country=" + k if k else ""), lab)
                    for k, lab in (("", "All"), ("KSA", "KSA"), ("UAE", "UAE"), ("Egypt", "Egypt")))
     total = counts["left"] + counts["done"]
@@ -88,7 +88,7 @@ def review_page(card, counts, country=None, ok=None, err=None):
     if card is None:
         body = ui.empty("check", "Nothing left to review", "Every creator here has a main industry. New ones the AI is unsure about will appear here.",
                         "<a class='btn small' href='" + u("/roster") + "'>Back to creators</a>")
-        return page("Industry review", RV_CSS + head + banner + body, "/roster")
+        return page("Industry review", RV_CSS + head + ai_box + banner + body, "/roster")
     ai = card["ai"]
     fol = "{:,}".format(card["followers"] or 0)
     where = " · ".join(x for x in (card["city"], card["nationality"]) if x)
@@ -135,7 +135,21 @@ def review_page(card, counts, country=None, ok=None, err=None):
           "else if(k==='s'||k==='S'){f.querySelector('button[value=skip]').click();ev.preventDefault()}"
           "else if(k==='Enter'&&t.tagName!=='BUTTON'){f.querySelector('button[value=confirm]').click();ev.preventDefault()}});})();</script>"
           % json.dumps(industry.SUBS, ensure_ascii=False))
-    return page("Industry review", CSS + RV_CSS + head + banner + "<div class='rv-card'>" + who + form + "</div>" + js, "/roster")
+    return page("Industry review", CSS + RV_CSS + head + ai_box + banner + "<div class='rv-card'>" + who + form + "</div>" + js, "/roster")
+
+
+def ai_box(waiting, running, message):
+    """The "Check with AI" bar above the review card."""
+    if running:
+        text, button = "AI is checking: %s. Refresh to update." % message, ""
+    else:
+        text = ("%s creators not yet checked by AI. Sure answers are applied; the rest stay here for you." % "{:,}".format(waiting)
+                if waiting else "AI has checked everyone waiting.") + ((" Last run: %s." % message) if message else "")
+        button = ("<form method='post' action='%s'><button class='btn lime'>Check with AI</button></form>"
+                  % u("/roster/review/ai")) if waiting else ""
+    return ("<div style='display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;"
+            "margin:0 0 16px;padding:12px 16px;border:1px solid var(--line);border-radius:14px;background:var(--white)'>"
+            "<span>%s</span>%s</div>" % (e(text), button))
 
 
 RV_CSS = ("<style>"
