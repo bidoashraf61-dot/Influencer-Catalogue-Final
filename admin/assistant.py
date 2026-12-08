@@ -152,6 +152,10 @@ def t_get_creator(ctx, code):
                            "basic_public_data_only": bool(d.get("basic"))}
     else:
         res["analysis"] = None
+    import gating
+    if res.get("analysis") and gating.fake_listed(c["code"]):
+        for k in ("fake_followers_pct", "real_people_pct"):
+            res["analysis"].pop(k, None)
     return res
 
 
@@ -577,6 +581,13 @@ def _fake(d):
     return v
 
 
+def _val(metric, d, country, code):
+    import gating
+    if metric == "fake_followers_pct" and gating.fake_listed(code):
+        return None
+    return METRICS[metric](d, country)
+
+
 def _top(items, n=5, key="name"):
     return [[i.get(key) or i.get("code"), i.get("pct")] for i in (items or [])[:n] if isinstance(i, dict)]
 
@@ -653,7 +664,7 @@ def t_creator_metrics(ctx, codes=None, fields=None, platform="", country="SA"):
             item["basis"] = "public numbers only" if d.get("basic") else "full analysis"
             shut = _locked(ctx, code)
             for f in fields:
-                item[f] = None if (shut and f in LOCKED_METRICS) else METRICS[f](d, country)
+                item[f] = None if (shut and f in LOCKED_METRICS) else _val(f, d, country, code)
             if shut and set(fields) & LOCKED_METRICS:
                 item["locked"] = LOCKED_NOTE
             er = item.get("engagement_rate_pct")
@@ -691,7 +702,9 @@ def t_rank_by_metric(ctx, metric="engagement_rate_pct", order="desc", category="
         pl, d = _best_analysis(every.get(c["code"]), plat)
         if d is None:
             continue
-        v = METRICS[metric](d, country)
+        v = _val(metric, d, country, c["code"])
+        if v is None:
+            continue
         # A feed account engaging over 20% of its followers is almost always a data error (often a
         # per-view rate filed as per-follower). Leave it out of a ranking rather than crown it.
         if metric == "engagement_rate_pct" and isinstance(v, (int, float)) and v > ER_CEILING and d.get("er_basis") != "views":
@@ -1289,7 +1302,7 @@ def t_selection_stats(ctx, metric="engagement_rate_pct", platform="", country="S
             locked.append(c["name"])
         else:
             pl, d = _best_analysis(every.get(code), plat)
-            v = METRICS[metric](d, country) if d else None
+            v = _val(metric, d, country, code) if d else None
             if metric == "engagement_rate_pct" and isinstance(v, (int, float)) and v > ER_CEILING and d.get("er_basis") != "views":
                 v = None                                     # implausible: left out, as in rankings
         if isinstance(v, (int, float)):

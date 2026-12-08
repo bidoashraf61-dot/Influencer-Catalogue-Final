@@ -119,6 +119,40 @@ def _personal(code_id, code=None):
         return {r[0] for r in conn.execute("SELECT code FROM analysis_grants WHERE code_id = ? AND personal = 1", (int(code_id),))}
 
 
+def kam_selection_codes(code_id):
+    """A key account manager's portal sign-in: the creators in the selections assigned or granted to them,
+    and in their clients' selections (Bido 2026-12-08, replaces item 174 for those creators)."""
+    import json, kam_scope, portal, team
+    if code_id is None or code_id == db.admin_code_id():
+        return set()
+    u = portal.user_for_code(code_id)
+    a = kam_scope.admin_for_email(u["email"]) if u is not None and u["email"] else None
+    if a is None or a["disabled_at"] or team.role_of(a) != "kam":
+        return set()
+    sc = kam_scope.clients(a)
+    mine = set(int(c) for c in sc)
+    ids = set(getattr(sc, "sel_ids", ())) | set(db.granted_selection_ids(code_id))
+    out = set()
+    with db.connect() as conn:
+        for r in conn.execute("SELECT id, code_id, codes FROM selections WHERE deleted_at IS NULL"):
+            if r["id"] in ids or r["code_id"] in mine or r["code_id"] == code_id:
+                out.update(json.loads(r["codes"] or "[]"))
+    return out
+
+
+def fake_listed(code):
+    """True when this creator is in a selection whose fake-follower figures are locked."""
+    import json
+    sids = db.setting("fake_locked_selections") or []
+    code = str(code or "").strip().upper()
+    with db.connect() as conn:
+        for sid in sids:
+            r = conn.execute("SELECT codes FROM selections WHERE id = ?", (int(sid),)).fetchone()
+            if r and code in json.loads(r[0] or "[]"):
+                return True
+    return False
+
+
 def unlocked(code_id, code):
     if code_id is None:
         return False
@@ -126,6 +160,8 @@ def unlocked(code_id, code):
         return True
     if _personal(code_id, code):
         return True                                    # approved for this person from the admin inbox
+    if code in kam_selection_codes(code_id):
+        return True
     if not CLIENTS_SEE_ANALYSIS:
         return False
     # A key account manager's scope never unlocks an analysis (owner, 2026-10-20, item 174).
@@ -143,7 +179,7 @@ def unlocked_set(code_id, codes=None):
         return set()
     if code_id == db.admin_code_id() or _unlock_all():
         return None
-    mine = _personal(code_id)
+    mine = set(_personal(code_id)) | kam_selection_codes(code_id)
     if not CLIENTS_SEE_ANALYSIS:
         return mine if codes is None else mine & set(codes)
     team = _team(code_id)
