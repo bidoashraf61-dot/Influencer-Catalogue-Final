@@ -708,6 +708,27 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
             if r is not None:
                 self._report = r
                 return r
+        if kind == "creator":
+            r = self.selection_share_for(ref)
+            if r is not None:
+                self._report = r
+                return r
+        return None
+
+    def selection_share_for(self, code):
+        """A selection client link that opens this creator's analysis: the selection is in the setting
+        share_analysis_selections and the creator is in it (Bido 2026-12-08)."""
+        open_sels = db.setting("share_analysis_selections") or []
+        code = str(code or "").strip().upper()
+        if not open_sels or not code:
+            return None
+        for t in self.report_tokens():
+            r = report_shares.valid(t, "selection")
+            if r is None or r["ref"] not in open_sels:
+                continue
+            sel = db.selection(token=r["ref"])
+            if sel is not None and not sel["deleted_at"] and code in json.loads(sel["codes"] or "[]"):
+                return r
         return None
 
     def share_maker(self):
@@ -780,6 +801,7 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
         cookie = ("Set-Cookie", "%s=%s; Path=%s/; HttpOnly; %s; Max-Age=%d" % (
             report_shares.COOKIE, ".".join(held), BASE, policy, 365 * 86400))
         return self.send_json(200, {"ok": True, "kind": r["kind"], "page": report_shares.page(r),
+                                    "analysis": r["kind"] == "selection" and r["ref"] in (db.setting("share_analysis_selections") or []),
                                     "title": r["title"] or "", "label": r["label"] or "",
                                     "expires_at": r["expires_at"], "now": db.now()},
                               self.cors() + [("Cache-Control", "no-store"), cookie])

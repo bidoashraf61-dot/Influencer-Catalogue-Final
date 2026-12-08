@@ -158,6 +158,13 @@
       var u;
       try { u = new URL(a.getAttribute("href"), location.href); } catch (e) { return; }
       if (u.origin !== location.origin) return;                         // Instagram, TikTok, the post itself
+      // A selection link HelloVoice opened analyses on (Bido 2026-12-08): the card's Profile analysis opens
+      // that creator's analysis as part of the same link.
+      if (meta && meta.analysis && a.classList.contains("cat-card__analysis") && a.getAttribute("data-analysis")) {
+        ev.preventDefault(); ev.stopPropagation();
+        location.href = ROOT + "creator/#c=" + encodeURIComponent(a.getAttribute("data-analysis")) + "&r=" + encodeURIComponent(tok);
+        return;
+      }
       if (u.pathname === location.pathname && u.hash && !/[#&](t|s|c)=/.test(u.hash)) return;   // a tab or an anchor on this page
       ev.preventDefault();
       ev.stopPropagation();
@@ -186,6 +193,18 @@
       asked.then(function (res) {
         meta = res.b || {};
         if (res.st !== 200 || !meta.ok) return ended(meta.reason);
+        if (meta.analysis && here[0] === "selection") {
+          document.documentElement.classList.add("hv-shared--analysis");
+          var label = function () {
+            Array.prototype.forEach.call(document.querySelectorAll("a.cat-card__analysis:not(.is-ready)"), function (a) {
+              a.classList.add("is-ready");
+              var t = a.firstChild;
+              if (t && t.nodeType === 3) t.nodeValue = "Profile analysis";
+            });
+          };
+          label();
+          if (window.MutationObserver) new MutationObserver(label).observe(document.body, { childList: true, subtree: true });
+        }
         if (meta.label) document.getElementById("rs-for").textContent = "For " + meta.label;
         else if (meta.title) document.getElementById("rs-for").textContent = meta.title;
         if (meta.expires_at) {

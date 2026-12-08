@@ -54,6 +54,8 @@
 .hv-shared #hv-rn-sel, .hv-shared .sel-brief__acts, .hv-shared .cx-selact, .hv-shared .sel-tool--pick, .hv-shared .sel-tool--more,
 .hv-shared .cat-footer__copy, .hv-shared .cat-footer__legal, .hv-shared .hv-rn-btn { display: none !important; }
 .hv-shared .cat-brand, .hv-shared .cat-brand a { pointer-events: none; }
+/* A selection link with analyses opened (Bido 2026-12-08): the card keeps its Profile analysis button. */
+.hv-shared.hv-shared--analysis .cat-card__analysis { display: inline-flex !important; }
 /* Competitor study: no way back to the selection or into the portal. */
 .hv-shared .ev-mi__hd a.ev-act, .hv-shared .ev-mi__hd a[href*="/selection/"] { display: none !important; }
 /* On the selection's dark cover the line button is a ghost on ink (DESIGN: Ghost on ink). */
