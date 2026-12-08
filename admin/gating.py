@@ -140,6 +140,24 @@ def kam_selection_codes(code_id):
     return out
 
 
+def open_selection_codes(code_id):
+    """Creators in this viewer's selections that HelloVoice opened analyses on: the selection's token is in
+    the setting share_analysis_selections and the selection is the team's or granted to them (Bido 2026-12-08)."""
+    import json
+    toks = db.setting("share_analysis_selections") or []
+    if code_id is None or not toks:
+        return set()
+    team = _team(code_id) | {int(code_id)}
+    granted = set(db.granted_selection_ids(code_id))
+    out = set()
+    with db.connect() as conn:
+        for r in conn.execute("SELECT id, code_id, codes FROM selections WHERE deleted_at IS NULL AND token IN (%s)"
+                              % ",".join("?" * len(toks)), list(toks)):
+            if r["code_id"] in team or r["id"] in granted:
+                out.update(json.loads(r["codes"] or "[]"))
+    return out
+
+
 def fake_listed(code):
     """True when this creator is in a selection whose fake-follower figures are locked."""
     import json
@@ -162,6 +180,8 @@ def unlocked(code_id, code):
         return True                                    # approved for this person from the admin inbox
     if code in kam_selection_codes(code_id):
         return True
+    if code in open_selection_codes(code_id):
+        return True                                    # a selection HelloVoice opened analyses on
     if not CLIENTS_SEE_ANALYSIS:
         return False
     # A key account manager's scope never unlocks an analysis (owner, 2026-10-20, item 174).
@@ -179,7 +199,7 @@ def unlocked_set(code_id, codes=None):
         return set()
     if code_id == db.admin_code_id() or _unlock_all():
         return None
-    mine = set(_personal(code_id)) | kam_selection_codes(code_id)
+    mine = set(_personal(code_id)) | kam_selection_codes(code_id) | open_selection_codes(code_id)
     if not CLIENTS_SEE_ANALYSIS:
         return mine if codes is None else mine & set(codes)
     team = _team(code_id)

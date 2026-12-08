@@ -7007,6 +7007,8 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
         open_ = None if (not public) and (self.admin_like() or portal.sample_member(reader, sel)) else gating.unlocked_set(reader, codes)
         if open_ is not None:
             out["scores"] = {k: (v if k in open_ else gating.redact_score(v)) for k, v in out["scores"].items()}
+            if not public:
+                out["analysis_open"] = sorted(open_)    # cards say "Profile analysis" for these (Bido 2026-12-08)
         out.update(self.selection_status_payload(sel, codes, reader, by))
         try:                                    # item 242: what the new selection filters read
             import selfilters

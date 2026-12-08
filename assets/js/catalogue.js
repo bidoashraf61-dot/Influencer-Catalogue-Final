@@ -426,8 +426,13 @@
   var ANALYSIS_ICON = ' <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" ' +
     'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16"/><path d="M7 16v-4M11 16V9M15 16v-6M19 16V6"/><path d="M5 9l5-4 4 3 6-5"/></svg>';
   function unlockAnalysisLinks() {
-    if (!teamViewer()) return;
-    all("a.cat-card__analysis:not(.is-ready)").forEach(function (a) { a.classList.add("is-ready"); a.innerHTML = "Profile analysis" + ANALYSIS_ICON; });
+    // The team sees every analysis; a client sees the ones HelloVoice opened on this selection (Bido 2026-12-08).
+    var open = (CURATED && CURATED.analysisOpen) || [];
+    if (!teamViewer() && !open.length) return;
+    all("a.cat-card__analysis:not(.is-ready)").forEach(function (a) {
+      if (!teamViewer() && open.indexOf(a.getAttribute("data-analysis")) < 0) return;
+      a.classList.add("is-ready"); a.innerHTML = "Profile analysis" + ANALYSIS_ICON;
+    });
   }
   document.addEventListener("hv:me", unlockAnalysisLinks);
 
@@ -2443,6 +2448,7 @@
                         noPrices: (document.documentElement.classList.toggle("sel-noprices", !!b.public && !Object.keys(b.prices || {}).length), !!b.public && !Object.keys(b.prices || {}).length),
                         tags: b.tags || {}, verdicts: b.verdicts || {}, clientTags: b.client_tags || {}, scores: b.scores || {}, brief: b.brief || null, clientPlatforms: b.client_platforms || {},
                         segments: b.segments || {}, groupBy: b.group_by || "", reach: b.reach || {},
+                        analysisOpen: b.analysis_open || [],
                         // Section order HelloVoice set per grouping (Bido, 2026-11-22): {dim: [name, ...]}.
                         groupOrder: b.group_order || {},
                         // How many to approve per section (Bido, 2026-12-06): {dim: {name: n}}.
