@@ -4735,9 +4735,12 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
         if staff:
             # HelloVoice (owner, 2026-10-16): the team's own account has no campaigns, so its list was empty.
             # An admin sees every campaign; a key account manager, her clients'.
+            # An owner or admin also gets every draft (owner, 2026-12-09: admins see everything); a KAM as before.
+            all_drafts = self.admin_like() and self.kam_clients() is None
             with db.connect() as conn:
                 every = conn.execute("SELECT token, name, client, status, phase, starts_at, ends_at, logos, code_id, id, selection_id, origin FROM campaigns "
-                                     "WHERE (status != 'draft' OR origin = 'client') ORDER BY starts_at DESC").fetchall()
+                                     + ("" if all_drafts else "WHERE (status != 'draft' OR origin = 'client') ")
+                                     + "ORDER BY starts_at DESC").fetchall()
             out = []
             for r in every:
                 cid = r["code_id"] if r["code_id"] is not None else kam_scope.campaign_code(r["id"])[1]

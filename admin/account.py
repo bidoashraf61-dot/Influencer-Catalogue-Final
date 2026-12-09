@@ -257,7 +257,11 @@ def summary(user, code_id, secret=b"", logo_dir=None):
         # A company with several people joins once per person: keep each selection once.
         _seen = set()
         sels = [r for r in sels if not (r["id"] in _seen or _seen.add(r["id"]))]
+        # An owner or admin sees every campaign here too, drafts included, the same set as the campaign board
+        # (owner, 2026-12-09): the list view showed only their own team's 7 of 27.
         camps = conn.execute(
+            "SELECT * FROM campaigns ORDER BY CASE status WHEN 'live' THEN 0 WHEN 'draft' THEN 2 ELSE 1 END, starts_at DESC"
+        ).fetchall() if is_admin else conn.execute(
             "SELECT * FROM campaigns WHERE (code_id IN (%s) OR selection_id IN (%s)) AND status != 'draft' "
             "ORDER BY CASE status WHEN 'live' THEN 0 ELSE 1 END, starts_at DESC LIMIT 30" % (",".join("?" * len(team)), gq),
             team + granted).fetchall()
