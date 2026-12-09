@@ -140,6 +140,31 @@ def kam_selection_codes(code_id):
     return out
 
 
+def demo_codes(code_id):
+    """Every team account (BlueHolding or HelloVoice sign-in: KAMs and viewers too) opens the full analysis of the
+    creators in the demo: the sample selections and the pinned Demo Campaign's selections (Bido 2026-12-09)."""
+    import json, portal
+    if code_id is None:
+        return set()
+    u = portal.user_for_code(code_id)
+    if u is None or (u["domain"] or "").lower() not in portal.SAMPLE_DOMAINS:
+        return set()
+    try:
+        ids = {int(x) for x in (db.setting("sample_selections") or [])}
+        pins = [int(x) for x in (db.setting("pinned_campaigns") or [])]
+    except (TypeError, ValueError):
+        return set()
+    out = set()
+    with db.connect() as conn:
+        for k in pins:
+            ids.update(r[0] for r in conn.execute("SELECT selection_id FROM campaigns WHERE id = ? AND selection_id IS NOT NULL "
+                                                  "UNION SELECT selection_id FROM campaign_selections WHERE campaign_id = ?", (k, k)))
+        if ids:
+            for r in conn.execute("SELECT codes FROM selections WHERE deleted_at IS NULL AND id IN (%s)" % ",".join("?" * len(ids)), list(ids)):
+                out.update(json.loads(r[0] or "[]"))
+    return out
+
+
 def open_selection_codes(code_id):
     """Creators in this viewer's selections that HelloVoice opened analyses on: the selection's token is in
     the setting share_analysis_selections and the selection is the team's or granted to them (Bido 2026-12-08)."""
@@ -182,6 +207,8 @@ def unlocked(code_id, code):
         return True
     if code in open_selection_codes(code_id):
         return True                                    # a selection HelloVoice opened analyses on
+    if code in demo_codes(code_id):
+        return True                                    # the demo, for every team account
     if not CLIENTS_SEE_ANALYSIS:
         return False
     # A key account manager's scope never unlocks an analysis (owner, 2026-10-20, item 174).
@@ -199,7 +226,7 @@ def unlocked_set(code_id, codes=None):
         return set()
     if code_id == db.admin_code_id() or _unlock_all():
         return None
-    mine = set(_personal(code_id)) | kam_selection_codes(code_id) | open_selection_codes(code_id)
+    mine = set(_personal(code_id)) | kam_selection_codes(code_id) | open_selection_codes(code_id) | demo_codes(code_id)
     if not CLIENTS_SEE_ANALYSIS:
         return mine if codes is None else mine & set(codes)
     team = _team(code_id)

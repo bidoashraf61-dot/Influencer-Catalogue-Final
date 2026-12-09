@@ -300,9 +300,10 @@ def _visible(h, role, who):
         return rows
     if role == "kam":
         out = []
+        demo = _demo_ids()                            # the Demo Campaign shows for everyone, KAMs too (Bido 2026-12-09)
         for k in rows:
             code = k["code_id"] if k["code_id"] is not None else kam_scope.campaign_code(k["id"])[1]
-            if h.admin_like_for(code, k["selection_id"], k["id"]):
+            if k["id"] in demo or h.admin_like_for(code, k["selection_id"], k["id"]):
                 out.append(k)
         return out
     if role == "client" and who is not None:
