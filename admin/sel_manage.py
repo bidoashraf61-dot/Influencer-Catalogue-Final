@@ -71,9 +71,10 @@ def actor(h):
 
 def can(h, level, sel):
     off = {"stage": False, "meta": False, "visibility": False, "archive": False, "delete": False, "kam": False,
-           "move": False, "rename": False, "approve": False, "request": False, "remove": False}
+           "move": False, "rename": False, "approve": False, "request": False, "remove": False, "unarchive": False}
     if level in ("owner", "admin"):
-        return dict(off, stage=True, meta=True, visibility=True, archive=True, kam=True, move=True, rename=True, delete=(level == "owner"))
+        return dict(off, stage=True, meta=True, visibility=True, archive=True, kam=True, move=True, rename=True, delete=(level == "owner"),
+                    unarchive=True)
     if level == "kam" and h.admin_like_for(sel["code_id"], sel["id"], None):
         return dict(off, stage=True, meta=True, archive=True, move=True, rename=True)
     if level == "client":
@@ -246,6 +247,12 @@ def act(h, b):
         with history.tracked("selection", str(sid), "Archived selection %s from the board" % name):
             db.set_archived("selections", sid, True)
         return 200, {"ok": True, "message": "%s archived. Bring it back from Admin > Selections > Archive." % name}
+
+    if do == "unarchive":
+        # Owners and admins see archived selections on their boards (owner, 2026-12-09) and bring them back here.
+        with history.tracked("selection", str(sid), "Restored archived selection %s from the board" % name):
+            db.set_archived("selections", sid, False)
+        return 200, {"ok": True, "message": "%s restored." % name}
 
     if do == "delete":
         if _clean(b.get("confirm"), 200).lower() != _clean(name, 200).lower():

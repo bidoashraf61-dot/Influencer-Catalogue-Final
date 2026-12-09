@@ -243,13 +243,14 @@ def summary(user, code_id, secret=b"", logo_dir=None):
         sel_manage.ensure(conn)
         sels = conn.execute(
             "SELECT s.id, s.name, s.token, s.codes, s.updated_at, s.code_id, s.origin, s.request_id, s.created_at, s.stage, "
-            "s.stage_override, m.next_text, m.next_due, COALESCE(m.hidden, 0) hidden, "
+            "s.stage_override, s.archived_at, m.next_text, m.next_due, COALESCE(m.hidden, 0) hidden, "
             "u.name owner, u.company company, u.kam kam, c.label code_label FROM selections s "
             "LEFT JOIN users u ON u.code_id = s.code_id LEFT JOIN codes c ON c.id = s.code_id "
             "LEFT JOIN selection_meta m ON m.sel_id = s.id "
-            # An admin's board holds every live selection, the same set as the admin's Selections page (owner,
-            # 2026-11-25): any client, no client, no 60-row cut. Deleted ones never show, for anyone.
-            + ("WHERE s.archived_at IS NULL AND s.deleted_at IS NULL ORDER BY s.updated_at DESC" if is_admin else
+            # An admin's board holds every selection, the same set as the admin's Selections page (owner,
+            # 2026-11-25): any client, no client, no 60-row cut; archived ones too, last (owner, 2026-12-09).
+            # Deleted ones never show, for anyone.
+            + ("WHERE s.deleted_at IS NULL ORDER BY (s.archived_at IS NOT NULL), s.updated_at DESC" if is_admin else
                "WHERE (s.code_id IN (%s) OR s.id IN (%s)) AND s.archived_at IS NULL AND s.deleted_at IS NULL%s "
                "ORDER BY s.updated_at DESC LIMIT 60"
                % (",".join("?" * len(team)), gq, "" if kam_sc is not None else " AND COALESCE(m.hidden, 0) = 0")),
@@ -301,6 +302,7 @@ def summary(user, code_id, secret=b"", logo_dir=None):
                                                                               and stage not in ("live", "completed"))}
         selections.append({"stage": stage, "moves": board.selection_moves(may, chip["key"], stage), "logos": logos[:1],
                            "next": nxt, "hidden": bool(s["hidden"]) if (is_admin or kam_sc is not None) else False,
+                           "archived": bool(s["archived_at"]) if is_admin else False,
                            "by_hand": bool(s["stage_override"]),
                            # The Manage drawer (item 331): admins and owners everywhere, a KAM on her own clients' work.
                            "manage": bool(is_admin or (kam_sc is not None and ((s["code_id"] is not None and int(s["code_id"]) in kam_sc)

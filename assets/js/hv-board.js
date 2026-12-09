@@ -178,7 +178,8 @@
       dash: (s.campaigns || []).filter(function (c) { return c.live; }).map(function (c) { return ROOT + "campaign/dashboard/#t=" + encodeURIComponent(c.token); })[0] || "",
       mkt: s.study ? ROOT + "market/#s=" + encodeURIComponent(s.token) : "",
       when: s.owner ? s.owner + "’s" : "", owner: s.owner || "", size: k.creators || 0, kam: s.kam || "",
-      badge: s.hidden ? h("span", { class: "lc-chip lc-chip--draft" }, h("i", { "aria-hidden": "true" }), "Hidden from client") : (badge || null),
+      badge: s.archived ? h("span", { class: "lc-chip lc-chip--draft" }, h("i", { "aria-hidden": "true" }), "Archived")
+        : s.hidden ? h("span", { class: "lc-chip lc-chip--draft" }, h("i", { "aria-hidden": "true" }), "Hidden from client") : (badge || null),
       next: s.next || null, manage: !!s.manage, options: !!s.options,
       figures: [["Creators", String(k.creators || 0)], ["Approved", String(k.approved || 0)], ["To review", String(k.review || 0)]],
       links: (s.campaigns || []).map(function (c) {
@@ -1024,8 +1025,12 @@
         Rm.appendChild(rmb);
       }
       if (C.archive || C.delete) {
-        var L = sec(C.archive ? "Archive or delete" : "Delete");
-        if (C.archive) {
+        var L = sec(M.archived && C.unarchive ? "Restore or delete" : C.archive ? "Archive or delete" : "Delete");
+        if (M.archived && C.unarchive) {
+          var rb = h("button", { type: "button", class: "hvb-tool" }, "Restore this selection");
+          rb.addEventListener("click", function () { send({ do: "unarchive" }, rb).then(function (j) { if (j.ok) close(); }); });
+          L.appendChild(rb);
+        } else if (C.archive) {
           var ab = h("button", { type: "button", class: "hvb-tool" }, "Archive this selection");
           ab.addEventListener("click", function () {
             if (!confirm("Archive " + it.name + "? You can bring it back from the admin archive.")) return;
