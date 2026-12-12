@@ -496,3 +496,10 @@
 .ev-tot__s { grid-template-columns: auto auto 1fr; }
 /* The shine stays, but softer, so it never washes out a figure as it passes. */
 .ev-strip .ev-proj::after { background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, .32) 50%, transparent 60%); }
+
+/* 2026-12-12: long names (regions, brands) wrap inside the ranked-list row and never run into the views figure */
+.ev-rank__row > * { min-width: 0; }
+.ev-rank__who { overflow: hidden; }
+.ev-rank__logos { min-width: 0; overflow: hidden; }
+.ev-rank__logos .ev-logo--txt { white-space: normal; max-width: 100%; overflow-wrap: anywhere; line-height: 1.2; }
+.ev-rank__v { white-space: nowrap; padding-left: 6px; }

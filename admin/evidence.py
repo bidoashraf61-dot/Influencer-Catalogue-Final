@@ -853,6 +853,9 @@ def map_payload(pk, selection_codes=(), objective="Awareness", removed=(), locke
     with _conn() as conn:
         roster = {r["code"]: r for r in conn.execute(
             "SELECT code, photo, active FROM creators WHERE code IN (SELECT DISTINCT code FROM evidence_posts WHERE pack_id = ?)", (pk["id"],))}
+        # Creators this study added to the roster hidden (evidence_roster) still show their photo on THIS
+        # study's map; they stay out of the public roster and Discover (owner, 2026-12-12).
+        study_hidden = {r["code"] for r in conn.execute("SELECT code FROM evidence_roster WHERE pack_id = ?", (pk["id"],))}
     by_handle_code = {}
     for r in rows:
         if r["code"]:
@@ -865,7 +868,7 @@ def map_payload(pk, selection_codes=(), objective="Awareness", removed=(), locke
         organic = [r for r in p["posts"] if not r["likely_paid_boost"]]
         ps = sorted(p["posts"], key=lambda r: -(r["views"] or 0))
         rc = roster.get(by_handle_code.get(p["handle"]))
-        photo = rc["photo"] if rc is not None and rc["active"] and rc["photo"] else None
+        photo = rc["photo"] if rc is not None and (rc["active"] or p["code"] in study_hidden) and rc["photo"] else None
         inter = _med([(r["likes"] or 0) + (r["comments"] or 0) for r in organic if r["likes"] is not None])
         # Estimated range per post from their competitor work (owner, 2026-10-15): lowest to highest, around
         # the typical (median) post. Views for awareness, likes + comments for engagement / conversion.
