@@ -547,14 +547,14 @@ body.pp-modal-on { overflow: hidden; }
 .pp-id .pp-bio__tag, .pp-id .pp-bio__tag small { color: rgba(255,255,255,.6); }
 .pp-id .pp-photo { padding-bottom: clamp(20px, 3.5vw, 40px); }
 .pp-id .pp-photo__none { border-color: rgba(255,255,255,.3); color: rgba(255,255,255,.6); }
-.pp-id .pp-key div { position: relative; overflow: hidden; color: var(--ink);
+.pp-id .pp-key div { position: relative; overflow: visible; color: var(--ink);
   background: linear-gradient(120deg, #e8ff76 0%, #f6f9a8 35%, #ffd84d 70%, #e8ff76 100%);
   box-shadow: 0 0 0 3px rgba(232,255,118,.25), 0 8px 22px rgba(201,160,18,.25); }
 .pp-id .pp-key dt { color: var(--ink); font-weight: 700; }
-.pp-id .pp-key div::after { content: ""; position: absolute; inset: 0; pointer-events: none; transform: translateX(-120%);
-  background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,.45) 50%, transparent 60%); animation: pp-shine 3.2s ease-in-out infinite; }
+.pp-id .pp-key div::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,.45) 50%, transparent 60%) 130% 0 / 250% 100% no-repeat; animation: pp-shine 3.2s ease-in-out infinite; }
 .pp-id .pp-key div:nth-child(2)::after { animation-delay: .4s; } .pp-id .pp-key div:nth-child(3)::after { animation-delay: .8s; }
-@keyframes pp-shine { 0%, 55% { transform: translateX(-120%); } 100% { transform: translateX(120%); } }
+@keyframes pp-shine { 0%, 55% { background-position: 130% 0; } 100% { background-position: -30% 0; } }
 @media (prefers-reduced-motion: reduce) { .pp-id .pp-key div::after { display: none; } }
 .pp-char { position: relative; z-index: 1; align-self: end; display: block; width: auto; height: clamp(280px, 26vw, 380px); }
 
@@ -644,3 +644,8 @@ html.pp-printing .pp-post__media[data-live] > .pp-post__none { visibility: visib
   .pp-id .pp-key { grid-column: 1 / 3; margin-top: 20px; }
 }
 .pp-fakelock { margin-top: 12px; }
+
+/* 2026-12-13: outline buttons on the dark identity card (Content ideas was ink on ink); platform picker now sits above the identity card */
+.pp-id .cx-btn--line { color: var(--white); border-color: rgba(255,255,255,.6); }
+.pp-id .cx-btn--line:hover, .pp-id .cx-btn--line:focus-visible { color: var(--lime); border-color: var(--lime); background: transparent; }
+.pp-plat { margin: 18px 0 0; }
