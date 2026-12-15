@@ -1656,3 +1656,33 @@ html.rp-busy, html.rp-busy * { cursor: progress !important; }
 /* a long name on a post card wraps inside its card, so it cannot widen the row off the page */
 #rp .mx-post, #rp .mx-post__body, #rp .mx-who, #rp .mx-who > div { min-width: 0; }
 #rp .mx-who > div, #rp .mx-who > div * { white-space: normal; overflow-wrap: anywhere; }
+
+/* No empty halves on the report (Bido 2026-12-15). Screen only: the PDF (#rp) keeps its own layout. */
+.mx-cv:not(#rp *) .mx-cc__vids { grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr)); }
+/* a "late" line spans every column, which keeps empty ones open: so one video fills the row, two share it */
+.mx-cv:not(#rp *) .mx-cc__vids:not(:has(.mx-cc__vid ~ .mx-cc__vid)) { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) { .mx-cv:not(#rp *) .mx-cc__vids:has(.mx-cc__vid ~ .mx-cc__vid):not(:has(.mx-cc__vid ~ .mx-cc__vid ~ .mx-cc__vid)) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 700px) and (max-width: 1199px) {
+  .mx-mix:not(#rp *):has(> :nth-child(4):last-child), .mx-clickgrid:not(#rp *):has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1200px) {
+  /* creators with one live video sit two to a row; two or more videos take the full row */
+  .mx-cv:not(#rp *) { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row dense; }
+  .mx-cv:not(#rp *) > .mx-cvr { grid-template-columns: 230px minmax(0, 1fr); align-content: center; }
+  .mx-cv:not(#rp *) > .mx-cvr:has(.mx-cc__vid ~ .mx-cc__vid), .mx-cv:not(#rp *) > .mx-cvr:only-child { grid-column: 1 / -1; }
+  /* the two short panels share one column, the tall ones run beside them */
+  .mx-mix:not(#rp *):has(> :nth-child(4):last-child), .mx-clickgrid:not(#rp *):has(> :nth-child(4):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto 1fr; }
+  .mx-mix:not(#rp *):has(> :nth-child(4):last-child) > :nth-child(1) { grid-area: 1 / 1; }
+  .mx-mix:not(#rp *):has(> :nth-child(4):last-child) > :nth-child(2) { grid-area: 2 / 1; }
+  .mx-mix:not(#rp *):has(> :nth-child(4):last-child) > :nth-child(3) { grid-area: 1 / 2 / 3 / 3; }
+  .mx-mix:not(#rp *):has(> :nth-child(4):last-child) > :nth-child(4) { grid-area: 1 / 3 / 3 / 4; }
+  .mx-clickgrid:not(#rp *):has(> :nth-child(4):last-child) > :nth-child(1) { grid-area: 1 / 1 / 3 / 2; }
+  .mx-clickgrid:not(#rp *):has(> :nth-child(4):last-child) > :nth-child(2) { grid-area: 1 / 2; }
+  .mx-clickgrid:not(#rp *):has(> :nth-child(4):last-child) > :nth-child(3) { grid-area: 1 / 3 / 3 / 4; }
+  .mx-clickgrid:not(#rp *):has(> :nth-child(4):last-child) > :nth-child(4) { grid-area: 2 / 2; }
+}
+/* a benchmark on its own reads as one slim line, not a wide empty box */
+@media (min-width: 700px) {
+  .mx-bench:not(#rp *) > .mx-bench__item:only-child { display: flex; align-items: center; gap: 22px; padding: 14px 20px; }
+  .mx-bench:not(#rp *) > .mx-bench__item:only-child h3, .mx-bench:not(#rp *) > .mx-bench__item:only-child p { margin: 0; }
+}
