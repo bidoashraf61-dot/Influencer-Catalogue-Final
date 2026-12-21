@@ -156,6 +156,12 @@ def t_get_creator(ctx, code):
     if res.get("analysis") and gating.fake_listed(c["code"]):
         for k in ("fake_followers_pct", "real_people_pct"):
             res["analysis"].pop(k, None)
+    if res.get("analysis") and gating.limited_listed(c["code"]):     # Bido 2026-12-21
+        keep = ("platform", "followers", "engagement_rate_pct", "reels_er", "avg_views", "avg_reel_plays", "avg_likes",
+                "top_audience_countries", "updated", "basic_public_data_only")
+        res["analysis"] = {k: v for k, v in res["analysis"].items() if k in keep}
+        res["analysis"]["note"] = ("For this creator only views, engagement, likes, audience countries and gender, and interests are shared. "
+                                   "Say anything else is not available for now.")
     return res
 
 

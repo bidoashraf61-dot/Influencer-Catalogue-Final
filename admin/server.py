@@ -6402,6 +6402,51 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
         hide = ("fake_followers_pct", "fake_likers_pct", "fake_followers_dist", "real_people_pct", "credibility_pct")
         return {p: dict({k: v for k, v in d.items() if k not in hide}, fake_locked=True) for p, d in analyses.items()}
 
+    # Setting ``analysis_limited_selections`` (selection ids): for creators in these selections the analysis
+    # shows only average views, engagement, likes, audience countries and gender, and the creator's interests.
+    # Everything else is never sent; the page draws it blurred as "Not available for now". Addresses in
+    # ``analysis_limited_open_emails`` (admin session or portal sign-in) still see everything (Bido 2026-12-21).
+    LIMITED_KEEP = ("platform", "handle", "followers", "updated", "source", "photo", "location", "account_type",
+                    "bio", "bio_ai", "avg_views", "avg_reel_plays", "er", "er_basis", "reels_er", "avg_likes",
+                    "avg_reel_likes", "likes_hidden", "creator_interests")
+    LIMITED_AUDIENCE = ("gender", "countries")
+
+    def _listed_email(self, setting):
+        allowed = {str(e).strip().lower() for e in (db.setting(setting) or [])}
+        if not allowed:
+            return False
+        who = self.admin()
+        if who is not None and who["email"].lower() in allowed:
+            return True
+        if self.staff_viewer():
+            u = portal.user_for_code(self.viewer_cookie_id())
+            return bool(u and u["email"] and u["email"].lower() in allowed)
+        return False
+
+    def analysis_limited(self, code):
+        sids = db.setting("analysis_limited_selections") or []
+        if not sids or self._listed_email("analysis_limited_open_emails"):
+            return False
+        code = str(code or "").strip().upper()
+        with db.connect() as conn:
+            for sid in sids:
+                row = conn.execute("SELECT codes FROM selections WHERE id = ?", (int(sid),)).fetchone()
+                if row and code in json.loads(row[0] or "[]"):
+                    return True
+        return False
+
+    def strip_limited(self, code, analyses):
+        if not analyses or not self.analysis_limited(code):
+            return analyses
+        out = {}
+        for p, d in analyses.items():
+            keep = {k: v for k, v in d.items() if k in self.LIMITED_KEEP}
+            au = d.get("audience") or {}
+            keep["audience"] = {k: au[k] for k in self.LIMITED_AUDIENCE if au.get(k)}
+            keep["limited"] = True
+            out[p] = keep
+        return out
+
     def api_creator(self, code):
         """One creator for the analysis page: the public card facts always,
         the full analysis when one is uploaded."""
@@ -6425,7 +6470,7 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
                     "profiles": db.split_profiles(r["profiles"]), "band": metrics.band_of(r["followers"])}
             gate = {"state": "unlocked", "headline": gating.headline(card, every), "sample_full": False, "shared": True}
             out = {"ok": True, "creator": card, "platforms": plats, "requested": [], "gate": gate,
-                   "analyses": self.strip_fake(r["code"], {p: analysis.with_media_urls(a["data"], r["code"], BASE) for p, a in every.items()}),
+                   "analyses": self.strip_limited(r["code"], self.strip_fake(r["code"], {p: analysis.with_media_urls(a["data"], r["code"], BASE) for p, a in every.items()})),
                    "benchmarks": metrics.benchmarks(), "public": True,
                    "shared": {"label": shared["label"] or "", "expires_at": shared["expires_at"]}}
             return self.send_json(200, self.public_strip(out), self.cors() + [("Cache-Control", "no-store")])
@@ -6459,8 +6504,8 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
                                   self.cors() + [("Cache-Control", "no-store")])
         return self.send_json(200, {"ok": True, "creator": card,
                                     "platforms": plats,
-                                    "analyses": self.strip_fake(r["code"], {p: analysis.with_media_urls(a["data"], r["code"], BASE)
-                                                                           for p, a in every.items()}),
+                                    "analyses": self.strip_limited(r["code"], self.strip_fake(r["code"], {p: analysis.with_media_urls(a["data"], r["code"], BASE)
+                                                                           for p, a in every.items()})),
                                     "requested": asked, "gate": gate,
                                     "benchmarks": metrics.benchmarks()},
                               self.cors() + [("Cache-Control", "no-store")])

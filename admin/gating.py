@@ -196,6 +196,19 @@ def fake_listed(code):
     return False
 
 
+def limited_listed(code):
+    """True when this creator is in a selection whose analysis is limited (setting analysis_limited_selections)."""
+    import json
+    sids = db.setting("analysis_limited_selections") or []
+    code = str(code or "").strip().upper()
+    with db.connect() as conn:
+        for sid in sids:
+            r = conn.execute("SELECT codes FROM selections WHERE id = ?", (int(sid),)).fetchone()
+            if r and code in json.loads(r[0] or "[]"):
+                return True
+    return False
+
+
 def unlocked(code_id, code):
     if code_id is None:
         return False

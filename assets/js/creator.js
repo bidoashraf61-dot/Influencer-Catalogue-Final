@@ -248,6 +248,7 @@
     var oldGate = $("pp-gate"); if (oldGate) oldGate.remove();
     var oldBand = $("pp-gate-band"); if (oldBand) oldBand.remove();
     clearLocks();
+    [].forEach.call(document.querySelectorAll(".pp-na--x"), function (n) { n.remove(); });
     var oldStory = $("pp-story"); if (oldStory) oldStory.remove();
     [].forEach.call(document.querySelectorAll(".pp-head__story"), function (n) { n.remove(); });
     renderId(c, a);
@@ -264,6 +265,7 @@
     var rs = $("pp-request-sec"); if (rs) rs.remove();
     if (!a) return renderSealed(c);
     if (a.basic) return renderBasic(a);
+    if (a.limited) return renderLimited(a);
     $("pp-posts-sec").after($("pp-real-sec"));
     $("pp-h-real").textContent = "Followers";
     renderPosts(a);
@@ -391,6 +393,47 @@
     $("pp-source").textContent = "Basic public numbers" + (a.updated ? " as of " + day(a.updated) : "") + ". Audience and brand sections are pending.";
   }
 
+  /* a limited analysis (setting analysis_limited_selections, Bido 2026-12-21): views, engagement, likes,
+     audience countries and gender, and interests are real; every other part is held back by the server and
+     drawn here as a blurred block that says "Not available for now". Nothing real sits behind the blur. */
+  function naBlock(what) {
+    return '<div class="pp-na pp-na--x"><div class="pp-pending__ghost" aria-hidden="true"><i style="width:82%"></i><i style="width:64%"></i><i style="width:90%"></i><i style="width:48%"></i></div>'
+      + '<div class="pp-lk__veil"><span>' + hvi("lock") + "Not available for now</span></div>"
+      + (what ? '<p class="pp-na__what">' + esc(what) + "</p>" : "") + "</div>";
+  }
+  function renderLimited(a) {
+    $("pp-posts-sec").after($("pp-real-sec"));
+    $("pp-h-real").textContent = "Followers";
+    $("pp-posts-sec").hidden = false;
+    $("pp-posts").innerHTML = naBlock("Top and sponsored posts");
+    ["pp-recent-sec", "pp-collab-sec"].forEach(function (id) { var n = $(id); if (n) n.hidden = true; });
+    $("pp-real").innerHTML = (a.followers != null ? '<div class="pp-tiles pp-tiles--big"><div class="pp-tile"><span>Followers</span><b>' + num(a.followers) + "</b></div></div>" : "")
+      + naBlock("Real and fake followers, growth");
+    $("pp-real-sec").hidden = false;
+    renderPerf(a);
+    $("pp-perf").insertAdjacentHTML("afterend", naBlock("Comments, reach, impressions, stories and paid performance"));
+    renderNetwork(a);
+    $("pp-net-sec").hidden = false;
+    $("pp-net").insertAdjacentHTML("afterend", naBlock("Brand affinity and content languages"));
+    var au = a.audience || {};
+    if (au.gender || (au.countries && au.countries.length)) renderAudience(a);
+    else { $("pp-aud-tabs").innerHTML = ""; $("pp-aud").innerHTML = ""; }
+    $("pp-aud-sec").hidden = false;
+    $("pp-aud").insertAdjacentHTML("afterend", naBlock((au.gender || (au.countries && au.countries.length) ? "" : "Audience countries and gender are not on file for this platform. ") + "Age, cities, languages, audience interests and brand affinity"));
+    $("pp-tags-sec").hidden = false;
+    $("pp-tags").innerHTML = naBlock("Hashtags and mentions");
+    renderStory(a);
+    $("pp-source").textContent = (a.updated ? "Data as of " + day(a.updated) + ". " : "") + "Some sections are not available for now.";
+    addTips();
+  }
+
+  /* the AI summary in one short line (Bido 2026-12-21): its first sentence, cut at a word under 140 characters */
+  function shortBio(t) {
+    var line = String(t || "").split("\n").map(function (l) { return l.trim(); }).filter(Boolean)[0] || "";
+    var m = /^(.{40,}?[.!?؟])(\s|$)/.exec(line); if (m) line = m[1];
+    if (line.length > 140) line = line.slice(0, 140).replace(/\s+\S*$/, "") + "…";
+    return line;
+  }
   /* identity: who, the three numbers, bio */
   function renderId(c, a) {
     var handles = (c.profiles || []).filter(function (p) { return p.url; }).map(function (p) {
@@ -409,7 +452,7 @@
     ] : [["Followers", num(c.followers), ""], ["Tier", c.tier || BANDS[c.band] || "—", ""], ["Based in", c.city || "—", ""]];
     // The photo at its own size: never stretched past its pixels, never cropped.
     var src = (a && a.photo_url) || c.photo_url;
-    var bio = a && a.bio ? '<div class="pp-bio">' + (a.bio_ai ? '<p class="pp-bio__tag">AI summary <small>written from the creator\'s content, not their own words</small></p>' : "") + String(a.bio).split("\n").map(function (l) { return "<p" + arDir(l) + ">" + esc(l) + "</p>"; }).join("") + "</div>" : "";
+    var bio = a && a.bio ? '<div class="pp-bio">' + (a.bio_ai ? '<p class="pp-bio__tag">AI summary</p>' : "") + (a.bio_ai ? [shortBio(a.bio)] : String(a.bio).split("\n")).map(function (l) { return "<p" + arDir(l) + ">" + esc(l) + "</p>"; }).join("") + "</div>" : "";
     $("pp-id").innerHTML = '<div class="pp-photo">' + (src ? '<img src="' + esc(src) + '" alt="' + esc(c.name) + '" data-fallback="' + esc(c.code.split("-").pop()) + '">'
       : '<span class="pp-photo__none">' + esc(c.code.split("-").pop()) + "</span>") + "</div>"
       + '<div class="pp-fields">'

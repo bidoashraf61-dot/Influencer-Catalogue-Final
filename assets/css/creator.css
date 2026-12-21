@@ -649,3 +649,11 @@ html.pp-printing .pp-post__media[data-live] > .pp-post__none { visibility: visib
 .pp-id .cx-btn--line { color: var(--white); border-color: rgba(255,255,255,.6); }
 .pp-id .cx-btn--line:hover, .pp-id .cx-btn--line:focus-visible { color: var(--lime); border-color: var(--lime); background: transparent; }
 .pp-plat { margin: 18px 0 0; }
+
+/* limited analysis: held-back sections (Bido 2026-12-21) */
+.pp-na { position: relative; min-height: 140px; margin-top: 14px; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }
+.pp-na__what { position: absolute; left: 0; right: 0; bottom: 12px; margin: 0; padding: 0 16px; text-align: center; font-size: 12px; color: var(--muted, #5a5a5a); z-index: 2; }
+/* buttons on the dark cover (Share with client): light outline, never black on black (Bido 2026-12-21) */
+.pp-id .pp-actions .rs-btn--line, .pp-id .pp-actions .pp-btn:not(.rs-btn--lime) { color: #fff; border-color: rgba(255,255,255,.7); background: transparent; }
+.pp-id .pp-actions .rs-btn--line svg, .pp-id .pp-actions .pp-btn svg { color: inherit; stroke: currentColor; }
+.pp-id .pp-actions .rs-btn--line:hover, .pp-id .pp-actions .rs-btn--line[aria-expanded="true"] { background: #e8ff76; color: #121212; border-color: #e8ff76; }
