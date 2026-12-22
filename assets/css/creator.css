@@ -753,3 +753,10 @@ html.pp-printing .pp-post__media[data-live] > .pp-post__none { visibility: visib
 html.pp-printing .pp-post__media.is-pic-wait::before { display: none; }
 /* The narrowest phones: the tier chart keeps inside the page. */
 @media (max-width: 380px) { .pp-dist { gap: 3px; } .pp-dist__col span { letter-spacing: -.03em; } }
+/* Phones: the distribution chart's percentages stand upright, so ten columns fit the card and the page
+   never scrolls sideways (2026-12-22). */
+@media screen and (max-width: 699.98px) {
+  .pp-two > * { min-width: 0; }
+  .pp-dist { grid-auto-columns: minmax(0, 1fr); height: 200px; }
+  .pp-dist__col span { writing-mode: vertical-rl; transform: rotate(180deg); justify-self: center; min-height: 48px; text-align: end; letter-spacing: 0; }
+}

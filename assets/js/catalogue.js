@@ -2653,7 +2653,18 @@
     // Item 3c (Bido, 25 Oct 2026): a sub-tag never opens a section of its own. It shows inside a
     // main tag's section under "Then by: Tags". A creator with only sub-tags goes to "No main tag".
     var NO_MAIN = "No main tag";
-    function isSubTag(t) { return ((CURATED && CURATED.tagSubs) || []).indexOf(String(t).toLowerCase()) >= 0; }
+    // When the team numbers its categories ("4. Family Caregivers"), only those are the sections
+    // (Bido, 22 Dec 2026): prices, stars and every other tag stay on the card as plain tags.
+    var NUM_TAG = /^\d{1,2}\.\s+\S/;
+    function numberedTags() {
+      var seen = {};
+      selected.forEach(function (c) { allTagsOf(c).forEach(function (t) { if (NUM_TAG.test(t)) seen[t] = 1; }); });
+      return Object.keys(seen).length > 1;
+    }
+    function isSubTag(t, numbered) {
+      if (numbered && !NUM_TAG.test(t)) return true;
+      return ((CURATED && CURATED.tagSubs) || []).indexOf(String(t).toLowerCase()) >= 0;
+    }
     var NONE_LABEL = { segment: "No segment", country: "Location not specified", interest: "No interest listed",
                        fit: "Not rated", role: "No role set", tag: "Untagged", platform: "No platform", tier: "No tier",
                        decided: "Not decided yet", reason: "No reason given", licence: "No licence listed", price: "No price",
@@ -2749,7 +2760,7 @@
       });
     }
     function split(list, dim, exclude, mainOnly) {
-      var members = {}, count = {};
+      var members = {}, count = {}, numbered = mainOnly && dim === "tag" && numberedTags();
       list.forEach(function (card) {
         var ks = groupKeys(card.dataset.code, dim);
         if (exclude) {
@@ -2759,7 +2770,7 @@
           if (!ks.length) ks = [exclude];
         }
         if (mainOnly && dim === "tag") {
-          var mains = ks.filter(function (x) { return !isSubTag(x); });
+          var mains = ks.filter(function (x) { return !isSubTag(x, numbered); });
           ks = mains.length ? mains : [NO_MAIN];
         }
         ks.forEach(function (k) {
