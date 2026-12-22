@@ -69,7 +69,9 @@
 .pp-delta--up { color: var(--go); } .pp-delta--down { color: #c01010; }
 .pp-bio { margin-top: 16px; font-size: 15px; line-height: 1.55; color: var(--ink); }
 .pp-bio p { margin: 0; }
-.pp-bio p[dir="rtl"] { text-align: left; unicode-bidi: plaintext; }
+.pp-bio p { unicode-bidi: plaintext; text-align: left; }
+.pp-bio[dir="rtl"] { width: fit-content; max-width: 100%; line-height: 1.7; }
+.pp-bio[dir="rtl"] p { text-align: right; }
 .pp-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
 .pp-source { margin: 40px 0 0; font-size: 13px; color: var(--gray); }
 
@@ -655,8 +657,8 @@ html.pp-printing .pp-post__media[data-live] > .pp-post__none { visibility: visib
 .pp-id .pp-actions .rs-btn--line svg, .pp-id .pp-actions .pp-btn svg { color: inherit; stroke: currentColor; }
 .pp-id .pp-actions .rs-btn--line:hover, .pp-id .pp-actions .rs-btn--line[aria-expanded="true"] { background: #e8ff76; color: #121212; border-color: #e8ff76; }
 
-/* The cover with no empty corner (Bido 2026-12-22). Wide: photo, who they are, and Helvi Select on the right, standing
-   on the figure cards; the cards, the key to the signs, then the summary with the buttons in the right column. */
+/* The cover with no empty space (Bido 2026-12-22). Left: the photo with its platforms in one row under it. Beside it:
+   who they are, the summary and the buttons. Right: Helvi Select, standing on the figure cards. */
 .pp-id .pp-trust-key { color: rgba(255,255,255,.86); }
 .pp-id .pp-trust-key .pp-trust b { background: rgba(255,255,255,.28); }
 .pp-id .pp-trust-key .pp-trust--3 b { background: #3ecb78; }
@@ -665,24 +667,63 @@ html.pp-printing .pp-post__media[data-live] > .pp-post__none { visibility: visib
 .pp-id .pp-key dt .pp-tip { text-transform: none; }
 .pp-id .pp-actions:empty { display: none; }
 .pp-id .pp-actions .rs-share { margin-left: 0; }
+.pp-id .pp-actions .rs-btn, .pp-id .cx-ideabtn { width: 100%; white-space: nowrap; }
+/* as wide as the photo; a small photo still leaves room for three platforms */
+.pp-photo .pp-handles { width: 0; min-width: max(100%, 200px); margin: 10px 0 0; gap: 6px; }
+.pp-photo .pp-handle { flex: 1 1 auto; justify-content: center; gap: 5px; padding: 0 8px; min-height: 36px; font-size: 14px; }
+.pp-photo .pp-handle svg { width: 18px; height: 18px; flex: none; }
+.pp-photo .pp-handle.is-analysed { background: var(--lime); box-shadow: none; }
+.pp-photo .pp-handle.is-analysed:hover { background: var(--ink); }
+.pp-id .pp-fields > .pp-key { margin: 0; }
+@media (min-width: 700px) {
+  .pp-id { --gap: 28px; column-gap: var(--gap); grid-template-columns: fit-content(260px) auto minmax(0, 1fr) auto; grid-template-rows: repeat(4, auto) 1fr repeat(3, auto); }
+  .pp-id .pp-photo { grid-column: 1; grid-row: 1 / span 6; padding-bottom: 24px; }
+  .pp-id .pp-fields > * { grid-column: 2 / 4; }
+  .pp-id .pp-badge { grid-row: 1; margin-top: 0; } .pp-id .pp-name { grid-row: 2; } .pp-id .pp-line { grid-row: 3; }
+  .pp-id .pp-fields > .pp-bio { grid-column: 2 / 4; grid-row: 4; padding-top: 14px; font-size: 16px; }
+  .pp-id .pp-fields > .pp-actions { grid-column: 2; grid-row: 6; margin: 18px 0 24px; }
+  .pp-id .pp-fields > .cx-ideabtn { grid-column: 3; grid-row: 6; margin: 18px 0 24px calc(10px - var(--gap)); width: auto; justify-self: start; }
+  .pp-id .pp-char { grid-column: 4; grid-row: 1 / span 6; align-self: end; margin-bottom: 0; height: clamp(250px, 24vw, 320px); }
+  .pp-id .pp-fields > .pp-key { grid-column: 1 / -1; grid-row: 7; }
+  .pp-id .pp-fields > .pp-trust-key { grid-column: 1 / -1; grid-row: 8; margin-top: 16px; }
+}
+@media (min-width: 700px) and (max-width: 960px) {
+  .pp-id .pp-actions .rs-btn, .pp-id .cx-ideabtn { padding: 0 14px; font-size: 16px; gap: 6px; }
+  .pp-id .pp-char { height: 210px; }
+}
 @media (min-width: 821px) {
-  .pp-id { grid-template-columns: fit-content(260px) minmax(0, 1fr) auto; grid-template-rows: repeat(4, auto) 1fr repeat(4, auto); }
-  .pp-id .pp-photo { grid-row: 1 / span 5; padding-bottom: 24px; }
-  .pp-id .pp-char { grid-column: 3; grid-row: 1 / span 5; align-self: end; margin-bottom: 0; height: clamp(250px, 24vw, 320px); }
-  .pp-id .pp-key { grid-column: 1 / 4; grid-row: 6; margin: 0; }
+  .pp-photo .pp-photo__none { width: 240px; height: 240px; }
   .pp-id .pp-key div { padding: 16px 18px; }
   .pp-id .pp-key dd { font-size: clamp(28px, 20cqi, 46px); gap: 6px 12px; }
-  .pp-id .pp-trust-key { grid-column: 1 / 4; grid-row: 7; margin-top: 16px; }
-  .pp-id .pp-fields > .pp-bio { grid-column: 1 / 3; grid-row: 8 / span 2; padding-top: 22px; font-size: 17px; }
-  .pp-id .pp-fields > .pp-actions { grid-column: 3; grid-row: 8; margin-top: 22px; }
-  .pp-id .pp-fields > .cx-ideabtn { grid-column: 3; grid-row: 9; margin-top: 10px; }
-  .pp-id .pp-actions .rs-btn, .pp-id .cx-ideabtn { width: 100%; padding: 0 16px; white-space: nowrap; }
 }
-@media (max-width: 820px) {
-  .pp-id .pp-trust-key { grid-row: 7; margin-top: 14px; }
-  .pp-id .pp-bio { grid-row: 8; }
-  .pp-id .pp-actions { grid-row: 9; } .pp-id .cx-ideabtn { grid-row: 10; }
-  .pp-id .pp-actions .rs-btn { width: 100%; }
+/* Small tablets: the same, smaller. */
+@media (min-width: 700px) and (max-width: 820px) {
+  .pp-id { --gap: 18px; }
+  .pp-photo .pp-handle { flex: 1 1 0; flex-direction: column; min-height: 50px; padding: 5px 2px; border-radius: 12px; font-size: 13px; line-height: 1.1; gap: 3px; }
+  .pp-id .pp-photo { max-width: 200px; padding-bottom: 20px; }
+  .pp-id .pp-name { font-size: 44px; }
+  .pp-id .pp-char { height: 180px; }
+}
+/* Phones: name beside the photo, Helvi beside the summary, the two buttons in one row. */
+@media (max-width: 699.98px) {
+  .pp-id { grid-template-columns: minmax(130px, 42%) minmax(0, 1fr) auto; column-gap: 14px; grid-template-rows: repeat(3, auto) 1fr repeat(4, auto); }
+  .pp-id .pp-photo { grid-column: 1; grid-row: 1 / span 4; max-width: none; justify-self: stretch; }
+  .pp-photo .pp-photo__none { width: 100%; height: auto; aspect-ratio: 1; }
+  .pp-photo .pp-handles { min-width: 100%; gap: 5px; }
+  .pp-photo .pp-handle { flex: 1 1 0; flex-direction: column; min-height: 50px; padding: 5px 2px; border-radius: 12px; font-size: 13px; line-height: 1.1; gap: 3px; }
+  .pp-id .pp-badge { padding: 5px 12px 5px 5px; gap: 7px; } .pp-id .pp-badge svg { width: 28px; height: 28px; }
+  .pp-id .pp-badge b { font-size: 13px; }
+  .pp-id .pp-badge { grid-column: 2 / -1; grid-row: 1; margin-top: 0; }
+  .pp-id .pp-fields > .pp-name { grid-column: 2 / -1; grid-row: 2; font-size: clamp(34px, 11vw, 60px); margin-top: 12px; }
+  .pp-id .pp-fields > .pp-line { grid-column: 2 / -1; grid-row: 3; font-size: 14px; }
+  .pp-id .pp-fields > .pp-bio { grid-column: 1 / 3; grid-row: 5; padding: 16px 0; align-self: center; }
+  .pp-id .pp-char { grid-column: 3; grid-row: 5; height: 140px; margin: 10px 0 0; align-self: end; }
+  .pp-id .pp-fields > .pp-key { grid-column: 1 / -1; grid-row: 6; }
+  .pp-id .pp-fields > .pp-trust-key { grid-column: 1 / -1; grid-row: 7; margin-top: 14px; }
+  .pp-id .pp-fields > .pp-actions { grid-column: 1; grid-row: 8; margin: 16px 0 0; }
+  .pp-id .pp-fields > .cx-ideabtn { grid-column: 2 / -1; grid-row: 8; margin: 16px 0 0; }
+  .pp-id .pp-fields:not(:has(> .cx-ideabtn)) > .pp-actions { grid-column: 1 / -1; }
+  .pp-id .pp-actions .rs-btn, .pp-id .cx-ideabtn { padding: 0 10px; }
 }
 
 /* "In this report": every row of cards is full. */
@@ -694,24 +735,9 @@ html.pp-printing .pp-post__media[data-live] > .pp-post__none { visibility: visib
 @media (max-width: 820px) { .pp-story__card:last-child:nth-child(odd) { grid-column: 1 / -1; } .pp-story__head { font-size: 15px; } }
 @media (min-width: 821px) { .pp-id .pp-name { font-size: clamp(3.4rem, .6rem + 5.6vw, 6.5rem); } }
 @media (max-width: 480px) { .pp-id .pp-key div:last-child:nth-child(odd) { grid-column: 1 / -1; } }
-@media (min-width: 821px) { .pp-id .pp-handles { margin-bottom: 24px; } }
-/* Small tablets: the same row, smaller, so nothing is empty between the photo and Helvi. */
-@media (min-width: 700px) and (max-width: 820px) {
-  .pp-id { grid-template-columns: fit-content(200px) minmax(0, 1fr) auto; grid-template-rows: repeat(4, auto) 1fr repeat(3, auto); column-gap: 18px; }
-  .pp-id .pp-photo { grid-row: 1 / span 5; padding-bottom: 20px; max-width: min(200px, 26vw); }
-  .pp-id .pp-fields > * { grid-column: 2; }
-  .pp-id .pp-badge { grid-row: 1; margin-top: 0; } .pp-id .pp-name { grid-row: 2; font-size: 44px; } .pp-id .pp-line { grid-row: 3; }
-  .pp-id .pp-handles { grid-row: 4; margin-bottom: 20px; }
-  .pp-id .pp-char { grid-column: 3; grid-row: 1 / span 5; height: 190px; }
-  .pp-id .pp-fields > .pp-key { grid-column: 1 / 4; grid-row: 6; margin: 0; }
-  .pp-id .pp-fields > .pp-trust-key { grid-column: 1 / 4; grid-row: 7; }
-  .pp-id .pp-fields > .pp-bio { grid-column: 1 / 3; grid-row: 8 / span 2; }
-  .pp-id .pp-fields > .pp-actions { grid-column: 3; grid-row: 8; margin-top: 20px; }
-  .pp-id .pp-fields > .cx-ideabtn { grid-column: 3; grid-row: 9; margin-top: 10px; }
-  .pp-id .pp-actions .rs-btn, .pp-id .cx-ideabtn { width: 100%; padding: 0 12px; white-space: nowrap; }
-}
 /* The PDF cover: the figure cards keep their padding and big numbers, without the glow (it prints as a box). */
 @media print {
+  html.pp-printing .pp-id { grid-template-columns: fit-content(230px) auto minmax(0, 1fr) auto !important; }
   html.pp-printing .pp-id .pp-key div { padding: 12px 14px; box-shadow: none; }
   html.pp-printing .pp-id .pp-key dt { font-size: 12px; }
   html.pp-printing .pp-id .pp-key dd { font-size: 32px; }
@@ -725,3 +751,5 @@ html.pp-printing .pp-post__media[data-live] > .pp-post__none { visibility: visib
 }
 @media (prefers-reduced-motion: reduce) { .pp-post__media.is-pic-wait::before { animation: none; } }
 html.pp-printing .pp-post__media.is-pic-wait::before { display: none; }
+/* The narrowest phones: the tier chart keeps inside the page. */
+@media (max-width: 380px) { .pp-dist { gap: 3px; } .pp-dist__col span { letter-spacing: -.03em; } }

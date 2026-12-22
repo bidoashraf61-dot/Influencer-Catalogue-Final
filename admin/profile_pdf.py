@@ -142,6 +142,7 @@ def distribution(page, ls, y_top, y_bot):
 
 
 def parse(path, handle):
+    import arabic_text
     import fitz
     doc = fitz.open(path); page = doc[0]
     ls, text = lines(page), page.get_text()
@@ -170,7 +171,7 @@ def parse(path, handle):
     bio = [t for x, y, s, t in sorted(ls, key=lambda l: l[1]) if label_y + 26 < y < pp and x < 40]
     for i, fixed in BIO_FIX.get(handle, {}).items():
         bio[i] = fixed
-    if bio: a["bio"] = "\n".join(bio)
+    if bio: a["bio"] = arabic_text.text("\n".join(bio))      # Arabic comes off a PDF backwards
 
     sect = None
     keys = {
@@ -260,7 +261,7 @@ def parse(path, handle):
             tag = m.group(1).strip()
             if re.search(r"[\u0600-\u06FF]", tag):
                 # the PDF holds Arabic in visual order: words of a tag come out reversed
-                tag = tag[0] + "_".join(reversed(tag[1:].split("_")))
+                tag = arabic_text.tag(tag[0] + "_".join(reversed(tag[1:].split("_"))))
             tags.append({"tag": tag, "count": float(m.group(2))})
     if tags: a["hashtags"] = tags
 

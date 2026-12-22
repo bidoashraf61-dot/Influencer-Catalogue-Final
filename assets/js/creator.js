@@ -439,8 +439,9 @@
     var handles = (c.profiles || []).filter(function (p) { return p.url; }).map(function (p) {
       var mine = a && a.followers && (!a.platform || a.platform === p.platform);
       var n = mine ? a.followers : p.followers;
-      return '<a class="pp-handle' + (mine ? " is-analysed" : "") + '" href="' + esc(p.url) + '" target="_blank" rel="noopener">' + icon(p.platform)
-        + "<span>" + esc(p.platform) + "</span>" + (n ? "<b>" + num(n) + "</b>" : "") + "</a>";
+      var what = p.platform + (n ? ", " + num(n) + " followers" : "") + (mine ? " (this analysis)" : "");   // the sign carries the name
+      return '<a class="pp-handle' + (mine ? " is-analysed" : "") + '" href="' + esc(p.url) + '" target="_blank" rel="noopener" title="' + esc(what) + '" aria-label="' + esc(what) + '">' + icon(p.platform)
+        + (n ? "<b>" + num(n) + "</b>" : "<span>" + esc(p.platform) + "</span>") + "</a>";
     }).join("");
     var line = [a && a.handle ? "@" + String(a.handle).replace(/^@/, "") : "", a && a.account_type ? a.account_type + " account" : "",
       (a && a.location) || c.city || ""].filter(Boolean);
@@ -452,9 +453,12 @@
     ] : [["Followers", num(c.followers), ""], ["Tier", c.tier || BANDS[c.band] || "—", ""], ["Based in", c.city || "—", ""]];
     // The photo at its own size: never stretched past its pixels, never cropped.
     var src = (a && a.photo_url) || c.photo_url;
-    var bio = a && a.bio ? '<div class="pp-bio">' + (a.bio_ai ? '<p class="pp-bio__tag">AI summary</p>' : "") + (a.bio_ai ? [shortBio(a.bio)] : String(a.bio).split("\n")).map(function (l) { return "<p" + arDir(l) + ">" + esc(l) + "</p>"; }).join("") + "</div>" : "";
+    var bioLines = a && a.bio ? (a.bio_ai ? [shortBio(a.bio)] : String(a.bio).split("\n")) : [];
+    // An Arabic bio reads from the right as a whole; each line still keeps its own word order (Bido 2026-12-22).
+    var rtl = (bioLines.join("").match(/[\u0621-\u064a]/g) || []).length > (bioLines.join("").match(/[A-Za-z]/g) || []).length;
+    var bio = bioLines.length ? '<div class="pp-bio"' + (rtl ? ' dir="rtl" lang="ar"' : "") + ">" + (a.bio_ai ? '<p class="pp-bio__tag">AI summary</p>' : "") + bioLines.map(function (l) { return "<p>" + esc(l) + "</p>"; }).join("") + "</div>" : "";
     $("pp-id").innerHTML = '<div class="pp-photo">' + (src ? '<img src="' + esc(src) + '" alt="' + esc(c.name) + '" data-fallback="' + esc(c.code.split("-").pop()) + '">'
-      : '<span class="pp-photo__none">' + esc(c.code.split("-").pop()) + "</span>") + "</div>"
+      : '<span class="pp-photo__none">' + esc(c.code.split("-").pop()) + "</span>") + (handles ? '<div class="pp-handles">' + handles + "</div>" : "") + "</div>"
       + '<div class="pp-fields">'
       + (a ? '<p class="pp-badge pp-badge--ok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.4 1.8 3 .1.9 2.9 2.4 1.8-.9 2.9.9 2.9-2.4 1.8-.9 2.9-3 .1L12 21.5l-2.4-1.8-3-.1-.9-2.9-2.4-1.8.9-2.9-.9-2.9 2.4-1.8.9-2.9 3-.1z" fill="currentColor"/><path d="M8.2 12.3l2.6 2.6 5-5.2" fill="none" stroke="#e8ff76" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
            + "<span><b>" + (a.basic ? "Basic data" : "Verified analysis") + "</b>" + (a.updated ? "<small>Data from " + esc(day(a.updated)) + "</small>" : "") + "</span></p>"
@@ -462,7 +466,6 @@
            (D.gate && D.gate.state !== "unlocked" ? "Full analysis locked</b><small>Headline numbers are free" : "Not analysed yet</b><small>Basics only") + "</small></span></p>")
       + '<h1 class="pp-name">' + esc(c.name) + "</h1>"
       + '<p class="pp-line"><span class="pp-code">' + esc(c.code) + "</span>" + line.map(esc).join(" · ") + (c.tier || c.band ? " · " + esc(String(c.tier || BANDS[c.band]).replace(/\s*tier$/i, "").replace(/-$/, "")) + " tier" : "") + "</p>"
-      + '<div class="pp-handles">' + handles + "</div>"
       + '<dl class="pp-key">' + key.map(function (k) { return "<div><dt>" + k[0] + "</dt><dd>" + esc(k[1]) + (k[2] ? " " + k[2] : "") + "</dd></div>"; }).join("") + "</dl>"
       + bio
       // The PDF is on the client report link only (Bido 2026-11-03); this row keeps the Share with client button.
