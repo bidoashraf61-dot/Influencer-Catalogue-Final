@@ -621,7 +621,8 @@ html.hv-shared .pp-top { display: none; }
 .pp-post__media[data-live]:not(.is-live):not([data-live-state="off"]) > .pp-post__none { visibility: hidden; }
 @keyframes pp-shimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
 @media (prefers-reduced-motion: reduce) { .pp-post__media[data-live] { animation: none !important; } }
-html.pp-printing .pp-post__media[data-live] { animation: none !important; background-image: none !important; }
+html.pp-printing .pp-post__media[data-live] { animation: none !important; }
+html.pp-printing .pp-post__media[data-live]:has(> .pp-post__none) { background-image: none !important; }  /* the shimmer, never a real picture */
 html.pp-printing .pp-post__media[data-live] > .pp-post__none { visibility: visible !important; }
 
 /* Fix 2026-11-04 (round 2): the three gold figure cards never crop. They sit in the middle column of the hero, which
@@ -716,3 +717,11 @@ html.pp-printing .pp-post__media[data-live] > .pp-post__none { visibility: visib
   html.pp-printing .pp-id .pp-key dd { font-size: 32px; }
   html.pp-printing .pp-id .cx-ideabtn { display: none; }
 }
+
+/* A post picture on its way: the first view of a post fetches its cover, about a second (2026-12-22). */
+.pp-post__media.is-pic-wait::before {
+  content: ""; position: absolute; inset: 0; background: #ece9e3 linear-gradient(100deg, rgba(255,255,255,0) 30%, rgba(255,255,255,.65) 50%, rgba(255,255,255,0) 70%) 120% 0 / 220% 100% no-repeat;
+  animation: pp-shimmer 1.3s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .pp-post__media.is-pic-wait::before { animation: none; } }
+html.pp-printing .pp-post__media.is-pic-wait::before { display: none; }

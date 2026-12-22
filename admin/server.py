@@ -6522,10 +6522,14 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
         team_member = self.staff_viewer() and self.kam_clients() is None
         if shared is None and not self.admin_like() and not team_member and not gating.unlocked(viewer, str(code or "").strip().upper()):
             return self.send(403, b"", "text/plain")
-        f = analysis.media_path(code, name)
-        if f is None:
-            return self.send(404, b"", "text/plain")
-        data = f.read_bytes()
+        import post_pics
+        if post_pics.NAME.match(str(name or "")):    # a post picture: fetched and kept the first time it is seen
+            data = post_pics.get(code, name)
+        else:
+            f = analysis.media_path(code, name)
+            data = f.read_bytes() if f else None
+        if not data:
+            return self.send(404, b"", "text/plain", [("Cache-Control", "no-store")])
         kind = uploads.image_kind(data[:16]) or "jpg"
         return self.send(200, data, "image/" + ("jpeg" if kind == "jpg" else kind),
                          [("Cache-Control", "private, max-age=604800")])

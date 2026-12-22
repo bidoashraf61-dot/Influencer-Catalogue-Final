@@ -12,7 +12,6 @@ One workbook can carry many creators â€” every sheet is keyed by creator code â€
 so a whole batch is one upload.
 """
 
-import concurrent.futures
 import copy
 import json
 import re
@@ -528,49 +527,10 @@ def media_path(code, name):
     return f if f.is_file() else None
 
 
-_LOOKUP = concurrent.futures.ThreadPoolExecutor(max_workers=12, thread_name_prefix="post-pic")
-LOOKUP_S = 2.5
-_TT_LIVE = {}      # TikTok picture links, kept a day: the lookup is about a second per post
-
-
-_IG_ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
-
-
-def live_picture(post_url):
-    """The platform's own picture for a post, as a link the viewer's browser loads: Instagram's /media/ address
-    for a post or reel, TikTok's thumbnail from its public lookup. None when the link is not one of ours."""
-    u = str(post_url or "")
-    m = re.search(r"instagram\.com/(?:[^/]+/)?(?:p|reel|reels|tv)/([A-Za-z0-9_-]+)", u)
-    if m:
-        code = m.group(1)
-        if code.isdigit():                   # some links carry Instagram's numeric id: the address needs its short code
-            n, code = int(code), ""
-            while n:
-                n, r = divmod(n, 64)
-                code = _IG_ALPHA[r] + code
-        return "https://www.instagram.com/p/%s/media/?size=m" % code
-    if re.search(r"tiktok\.com/@[^/]+/video/\d+", u):
-        hit = _TT_LIVE.get(u)
-        if hit and time.time() - hit[0] < 86400:
-            return hit[1]
-        try:
-            import json as _j
-            import urllib.parse as _up
-            import urllib.request as _ur
-            link = re.sub(r"^https?://(www\.)?tiktok\.com", "https://www.tiktok.com", u)
-            raw = _ur.urlopen(_ur.Request("https://www.tiktok.com/oembed?url=" + _up.quote(link, safe=""),
-                                          headers={"User-Agent": "Mozilla/5.0"}), timeout=8).read()
-            pic = _j.loads(raw).get("thumbnail_url") or None
-        except Exception:
-            return None                      # not cached: the next view tries again
-        _TT_LIVE[u] = (time.time(), pic)
-        return pic
-    return None
-
-
 def with_media_urls(data, code, base):
     """A copy of the analysis with every "media:" reference turned into a link
     the viewer's browser can load from this service."""
+    import post_pics                         # it imports this module, so not at the top
     d = copy.deepcopy(data or {})
     # Where the numbers came from is ours to know, not the client's.
     d.pop("source", None)
@@ -581,19 +541,12 @@ def with_media_urls(data, code, base):
         return ref
     if d.get("photo"):
         d["photo_url"] = url(d.pop("photo"))
-    missing = []
     for key in ("top_posts", "sponsored_posts", "recent_posts"):
         for p in d.get(key) or []:
             p["thumb"] = url(p.get("thumb"))
-            # No stored copy: the viewer's browser loads the platform's own picture (nothing is kept on our side).
-            if not p["thumb"]:
-                missing.append(p)
-    # TikTok's lookup takes about half a second a post: side by side, and the page never waits more than
-    # LOOKUP_S for them. A late one is cached for the next view; the card still plays the platform's embed.
-    jobs = [(p, _LOOKUP.submit(live_picture, p.get("url"))) for p in missing]
-    concurrent.futures.wait([j for _, j in jobs], timeout=LOOKUP_S)
-    for p, j in jobs:
-        p["live"] = j.result() if j.done() and not j.exception() else None
+            # No stored picture yet: the first view of this link fetches it and keeps it (post_pics.py).
+            pic = None if p["thumb"] else post_pics.name(p.get("url"))
+            p["live"] = url("media:" + pic) if pic else None
     for b in d.get("brands") or []:
         b["logo"] = url(b.get("logo"))
     return d

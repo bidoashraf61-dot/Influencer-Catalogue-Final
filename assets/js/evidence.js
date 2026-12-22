@@ -1273,10 +1273,10 @@
     // One queue per platform, so neither throttles us: TikTok one per 400 ms (6 loading at most), Instagram one per
     // second (3 at most; its embed is heavy). The card nearest the middle of the screen goes first.
     var KIND = {
-      tt: { gap: 400, max: 6, wait: 8000, grace: 2000, origin: /^https:\/\/([a-z0-9-]+\.)*tiktok\.com$/,
+      tt: { gap: 400, max: 6, wait: 8000, origin: /^https:\/\/([a-z0-9-]+\.)*tiktok\.com$/,
             src: function (id) { return "https://www.tiktok.com/player/v1/" + encodeURIComponent(id) + "?controls=0&progress_bar=0&play_button=0" +
               "&volume_control=0&fullscreen_button=0&timestamp=0&music_info=0&description=0&rel=0&native_context_menu=0&closed_caption=0&autoplay=0&loop=0"; } },
-      ig: { gap: 1000, max: 3, wait: 30000, grace: 0, origin: /^https:\/\/([a-z0-9-]+\.)*instagram\.com$/,
+      ig: { gap: 1000, max: 3, wait: 30000, origin: /^https:\/\/([a-z0-9-]+\.)*instagram\.com$/,
             src: function (id) { return "https://www.instagram.com/p/" + encodeURIComponent(id) + "/embed/"; } }
     };
     var Q = { tt: [], ig: [] }, loading = { tt: [], ig: [] }, timer = { tt: null, ig: null }, all = [], near = null, far = null;
@@ -1293,9 +1293,8 @@
       f.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
       if (k === "ig") fit(box);
       box.__lv = { f: f, t: setTimeout(function () { fail(box); }, K.wait) };
-      // Shown a moment after the frame loads (TikTok reports a missing video in that time); a ready message shows it sooner.
-      // Instagram waits for its own MEASURE message with a real height: an unavailable post loads an empty frame.
-      if (K.grace) f.addEventListener("load", function () { setTimeout(function () { ready(box); }, K.grace); });
+      // Shown only when the player itself says it is ready (2026-12-22: showing it 2 s after the frame loaded put blank
+      // players over the pictures). Instagram: its MEASURE message with a real height.
       state(box, "loading"); loading[k].push(box);
       box.appendChild(f);
     }
