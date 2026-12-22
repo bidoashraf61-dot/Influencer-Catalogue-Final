@@ -3641,10 +3641,10 @@
         }
         if (!typing) {
           setIH(tbox, '<span class="cat-tags__label">Tags</span>' + mine.map(function (t) {
-            return '<span class="cat-tag cat-tag--t' + tone(t) + '"><i></i>' + esc(t) + "</span>";
+            return '<span class="cat-tag cat-tag--t' + tone(t) + '"><i></i><span class="cat-tag__tx">' + esc(tagName(t)) + "</span></span>";
           }).join("") + mt.map(function (t) {
-            return '<span class="cat-tag cat-tag--mine cat-tag--t' + tone(t) + '"><i></i>' + esc(t) + (mayEdit() ? '<button type="button" data-tag-x="' + esc(t) +
-              '" aria-label="Remove tag ' + esc(t) + '">&times;</button>' : "") + "</span>";
+            return '<span class="cat-tag cat-tag--mine cat-tag--t' + tone(t) + '"><i></i><span class="cat-tag__tx">' + esc(tagName(t)) + "</span>" + (mayEdit() ? '<button type="button" data-tag-x="' + esc(t) +
+              '" aria-label="Remove tag ' + esc(t) + '"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' : "") + "</span>";
           }).join("") + (mt.length < 8 && mayEdit() ? '<button type="button" class="cat-tag cat-tag--add" data-tag-add>+ Tag</button>' : ""));
         }
       });
@@ -4394,7 +4394,7 @@
         '<button type="button" class="sel-bulk__b sel-bulk__b--no" data-bulk="rejected"' + dis + ">" + hvIcon("x") + "Reject</button></span>" +
         '<button type="button" class="sel-bulk__b" data-bulk="review"' + dis + ">" + hvIcon("clock") + "Back to review</button>" +
         (ROLE === "admin" ? '<button type="button" class="sel-bulk__b" data-bulk="unavailable"' + dis + ">" + hvIcon("ban") + "Unavailable</button>" : "") +
-        '<span class="sel-bulk__tagbox"><input class="sel-bulk__tag" type="text" maxlength="24" placeholder="Tag" aria-label="Tag to add or remove" value="' + esc(tagVal) + '"' + dis + "/>" +
+        '<span class="sel-bulk__tagbox"><input class="sel-bulk__tag" type="text" maxlength="40" placeholder="Tag" aria-label="Tag to add or remove" value="' + esc(tagVal) + '"' + dis + "/>" +
         '<button type="button" class="sel-bulk__b" data-bulk="tag-add"' + dis + ">Add tag</button>" +
         '<button type="button" class="sel-bulk__b sel-bulk__b--ghost" data-bulk="tag-rm"' + dis + ">Remove</button></span>" +
         "</div>" +
@@ -4920,7 +4920,7 @@
         var box = card.querySelector(".cat-tags");
         box.querySelector("[data-tag-add]").remove();
         var inp = document.createElement("input");
-        inp.type = "text"; inp.className = "cat-tags__in"; inp.maxLength = 24;
+        inp.type = "text"; inp.className = "cat-tags__in"; inp.maxLength = 40;
         inp.placeholder = "Type a tag, press Enter"; inp.setAttribute("aria-label", "New tag");
         box.appendChild(inp);
         // Tags already used anywhere in this selection, one click to reuse.
@@ -4933,7 +4933,7 @@
           pickBox = document.createElement("div");
           pickBox.className = "cat-tags__picks";
           pickBox.innerHTML = '<span>Reuse:</span>' + picks.map(function (t) {
-            return '<button type="button" class="cat-tag cat-tag--t' + tone(t) + '" data-tag-pick="' + esc(t) + '"><i></i>' + esc(t) + "</button>";
+            return '<button type="button" class="cat-tag cat-tag--t' + tone(t) + '" data-tag-pick="' + esc(t) + '"><i></i><span class="cat-tag__tx">' + esc(tagName(t)) + "</span></button>";
           }).join("");
           pickBox.addEventListener("mousedown", function (ev) {
             var b = ev.target.closest("[data-tag-pick]");
@@ -4980,21 +4980,23 @@
     }
     function selCards() { return selected.map(function (code) { return byCode[code]; }).filter(Boolean); }
     var lastLayout = "";
+    // "4. Family Caregivers" sorts the sections; on a card's chip the number is noise.
+    function tagName(t) { return String(t).replace(/^\d{1,2}\.\s+/, ""); }
     // Item 3d (Bido, 25 Oct 2026): a HelloVoice owner or admin reading a selection somebody else
     // made can take their own copy to score, add to and quote. It sits quietly at the foot of the
     // page -- the client never sees it, and neither does the person who owns the selection.
     function footerCopy() {
       if (!CURATED || !CURATED.canArrange || !CFG.api || CURATED.role === "owner") return;
-      var base = document.querySelector(".cat-footer__base");
-      if (!base || document.getElementById("sel-copy")) return;
-      var row = document.createElement("div");
-      row.className = "cat-footer__copy";
-      row.innerHTML = '<button type="button" id="sel-copy" class="cat-footer__copy-btn">' + hvIcon("save") +
-        "<span>Make my own copy</span></button>" +
-        '<span class="cat-footer__copy-tx" aria-live="polite">A copy is yours to score, add to and quote. ' +
-        "This selection stays as it is.</span>";
-      base.parentNode.insertBefore(row, base);
-      var btn = row.querySelector("#sel-copy"), say = row.querySelector(".cat-footer__copy-tx");
+      // It is one more button beside "Copy link" (Bido, 22 Dec 2026: no row of its own, no empty space).
+      var acts = document.querySelector("#cat-close .cat-close__actions"), say = $("cat-copied");
+      if (!acts || !say || document.getElementById("sel-copy")) return;
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.id = "sel-copy";
+      btn.className = "cat-btn cat-btn--ghost cat-close__own";
+      btn.title = "A copy is yours to score, add to and quote. This selection stays as it is.";
+      btn.innerHTML = hvIcon("save") + "<span>Make my own copy</span>";
+      acts.appendChild(btn);
       btn.addEventListener("click", function () {
         btn.disabled = true;
         say.textContent = "Making your copy\u2026";
@@ -5209,7 +5211,7 @@
       if (!selected.length) { document.body.style.paddingBottom = ""; return; }
       requestAnimationFrame(function () {
         document.body.style.paddingBottom =
-          Math.ceil(tray.getBoundingClientRect().height + 16) + "px";
+          Math.ceil(tray.getBoundingClientRect().height) + "px";
       });
     }
 

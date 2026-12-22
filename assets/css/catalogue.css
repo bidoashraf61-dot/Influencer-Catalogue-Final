@@ -711,13 +711,6 @@ body:has(#cat-tray:not([hidden])) .cat-footer { padding-bottom: 128px; }
   border-top: 1px solid rgba(255,255,255,.12);
 }
 .cat-footer__note { color: rgba(255,255,255,.58); font-size: 14px; line-height: 1.55; max-width: 60ch; margin: 0; }
-/* HelloVoice only: take a copy of a selection a colleague made (item 3d). */
-.cat-footer__copy { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 28px; }
-.cat-footer__copy-btn { display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 999px;
-  background: var(--lime); color: #111; font: inherit; font-weight: 700; padding: 10px 18px; cursor: pointer; }
-.cat-footer__copy-btn[disabled] { opacity: .6; cursor: default; }
-.cat-footer__copy-btn svg { width: 17px; height: 17px; }
-.cat-footer__copy-tx { color: rgba(255,255,255,.58); font-size: 13px; line-height: 1.5; }
 /* Powered by Hello Voice, a BlueHolding company: the house behind HELVi Connect. */
 .cat-footer__by { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0; color: rgba(255,255,255,.58); font-size: 13px; }
 .cat-footer__by img { display: block; width: 104px; height: auto; }
@@ -2790,3 +2783,49 @@ html:not(.hv-shared) [data-page="selection"] .cat-selhead__foot .cat-back[hidden
 }
 /* Narrow phones: the share link's two date pills wrap instead of overlapping (2026-12-08). */
 @media screen and (max-width: 380px) { .rs-bar .rs-dates { flex-wrap: wrap; row-gap: 6px; } .rs-bar .rs-dates .rs-date { flex: 0 0 auto; } }
+
+/* Selection page close (Bido, 22 Dec 2026): the call to action and the sign-off as one compact band.
+   The logo, small print, portfolio link and legal links share a single line. The page already leaves
+   room for the tray (body padding), so the footer does not reserve it a second time. The right
+   gutter keeps the text clear of the floating "Back to top" and Helvy buttons. */
+body[data-page="selection"] { --close-gutter: 72px; }
+body[data-page="selection"] .cat-close { padding: 28px 0 24px; }
+body[data-page="selection"] .cat-close__sub { max-width: 70ch; }
+body[data-page="selection"] .cat-close__own { display: inline-flex; align-items: center; gap: 8px; }
+body[data-page="selection"] .cat-close__own .hv-i, body[data-page="selection"] .cat-close__own svg { width: 17px; height: 17px; flex: none; }
+body[data-page="selection"] .cat-close__own[disabled] { opacity: .6; cursor: default; }
+body[data-page="selection"]:has(#cat-tray) .cat-footer { padding: 0 0 16px; }
+body[data-page="selection"] .cat-footer .cat-container { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 28px;
+  padding: 12px var(--close-gutter) 0 0; border-top: 1px solid rgba(255,255,255,.12); }
+body[data-page="selection"] .cat-footer__top, body[data-page="selection"] .cat-footer__base { display: contents; }
+body[data-page="selection"] .cat-footer__logo { order: 1; width: 120px; }
+body[data-page="selection"] .cat-footer__note { order: 2; font-size: 13px; margin-right: auto; }
+body[data-page="selection"] .cat-footer__by { order: 3; }
+body[data-page="selection"] .cat-footer__portfolio { order: 4; font-size: 16px; }
+body[data-page="selection"] .cat-footer__legal { order: 5; }
+@media screen and (max-width: 1360px) {
+  /* Four buttons no longer fit beside the title: they take their own line under it. */
+  body[data-page="selection"] .cat-close .cat-container { grid-template-columns: minmax(0, 1fr); }
+  body[data-page="selection"] .cat-close__actions { grid-column: 1; grid-row: auto; justify-content: flex-start; padding-right: var(--close-gutter); }
+}
+@media screen and (max-width: 767px) {
+  body[data-page="selection"] .cat-close { padding: 24px 0 20px; }
+  body[data-page="selection"] .cat-close__actions { gap: 8px; }
+  body[data-page="selection"] .cat-close__actions .cat-btn { padding: 12px 18px; }
+  body[data-page="selection"] .cat-footer .cat-container { gap: 4px 20px; }
+  body[data-page="selection"] .cat-footer__note { margin-right: 0; }
+}
+
+/* Phones and tablets: the app's own bottom bar sits under the tray, so the close clears both. */
+body[data-page="selection"].hca-nav-on:has(#cat-tray) .cat-footer { padding-bottom: calc(16px + var(--hca-nav-h, 0px)); }
+
+/* Tag chip (Bido, 22 Dec 2026): a long name wraps inside the chip instead of filling it edge to
+   edge, the remove cross has its own round target, and the chip never grows past the card. */
+.cat-tag { max-width: 100%; box-sizing: border-box; padding: 5px 12px; border-radius: 14px; line-height: 1.3; }
+.cat-tag__tx { min-width: 0; overflow-wrap: anywhere; text-align: start; }
+.cat-tag--mine { padding: 3px 3px 3px 11px; background: var(--tg-bg); border-color: transparent; }
+.cat-tag--mine:not(:has(button)) { padding-right: 11px; }
+.cat-tag--mine button { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 24px; height: 24px; padding: 0; opacity: .7; }
+.cat-tag--mine button:hover, .cat-tag--mine button:focus-visible { opacity: 1; }
+.cat-tag--mine button:focus-visible { outline: 2px solid var(--tg-fg); outline-offset: -2px; }
+.cat-tag--add { padding: 5px 12px; }

@@ -1600,7 +1600,7 @@ def x_sel_rename(a, ctx):
 def d_sel_tag(a, ctx):
     sel = _open_sel(ctx); have = json.loads(sel["codes"] or "[]")
     codes = [c for c in _clean_codes(a.get("codes"), active=False) if c in have]
-    tags = [" ".join(str(t).split())[:24] for t in (a.get("tags") or []) if str(t).strip()][:4]
+    tags = [" ".join(str(t).split())[:40] for t in (a.get("tags") or []) if str(t).strip()][:4]
     if not codes or not tags:
         raise ValueError("Say which creators and which tag.")
     a["codes"], a["tags"] = codes, tags

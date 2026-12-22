@@ -196,7 +196,7 @@ def api_bulk(h):
 
 
 def _clean_tag(t):
-    return re.sub(r"[<>]", "", re.sub(r"\s+", " ", str(t or ""))).strip()[:24]
+    return re.sub(r"[<>]", "", re.sub(r"\s+", " ", str(t or ""))).strip()[:40]
 
 
 def api_bulk_tags(h):

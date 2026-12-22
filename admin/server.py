@@ -3899,7 +3899,7 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
         for code_, raw in zip(vc, tag_in):
             seen_t, mine = set(), []
             for t in re.split(r"[,;\n]+", raw or ""):
-                t = re.sub(r"\s+", " ", t).strip()[:24]
+                t = re.sub(r"\s+", " ", t).strip()[:40]
                 if t and t.lower() not in seen_t and len(mine) < 8:
                     seen_t.add(t.lower()); mine.append(t)
             if mine:
@@ -7732,7 +7732,7 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
             return self.send_json(404, {"ok": False}, self.cors())
         seen, mine = set(), []
         for t in (b.get("tags") or [])[:20]:
-            t = re.sub(r"[<>]", "", re.sub(r"\s+", " ", str(t))).strip()[:24]
+            t = re.sub(r"[<>]", "", re.sub(r"\s+", " ", str(t))).strip()[:40]
             if t and t.lower() not in seen and len(mine) < 8:
                 seen.add(t.lower()); mine.append(t)
         everyone = db.set_client_tags(sel["id"], code, mine)
