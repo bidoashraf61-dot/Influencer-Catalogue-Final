@@ -213,10 +213,11 @@
       var n = el.classList.contains("pp-h2") ? TRUST["h2|" + text] : TRUST[text];
       if (n) el.insertAdjacentHTML("beforeend", trustSign(n));
     });
-    var leg = $("pp-trust-key");
-    if (!leg && $("pp-pages")) {
-      $("pp-pages").insertAdjacentHTML("afterbegin", '<p class="pp-trust-key" id="pp-trust-key"><span>How sure is each number?</span>'
-        + [3, 2, 1].map(function (n) { return '<span class="pp-trust-key__i"><i class="pp-trust pp-trust--' + n + '"><b></b><b></b><b></b></i><b>' + TRUST_WORD[n] + "</b>" + TRUST_WHY[n].split(" — ")[0].replace(/\.$/, "") + "</span>"; }).join("") + "</p>");
+    // The key to the signs sits on the dark cover: each sign and its word, nothing else (Bido 2026-12-22).
+    var at = document.querySelector("#pp-id .pp-key");
+    if (!$("pp-trust-key") && at) {
+      at.insertAdjacentHTML("afterend", '<p class="pp-trust-key" id="pp-trust-key" aria-label="How sure each number is">'
+        + [3, 2, 1].map(function (n) { return '<span class="pp-trust-key__i"><i class="pp-trust pp-trust--' + n + '" aria-hidden="true"><b></b><b></b><b></b></i>' + TRUST_WORD[n] + "</span>"; }).join("") + "</p>");
     }
   }
   function addTips(root) {
@@ -281,8 +282,8 @@
     addTips();
   }
 
-  /* The report as a magazine (Bido 2026-11-03): contents cards up top, one figure and one plain line per chapter,
-     and the same line under each chapter's title. Lines are built from the data, never invented. */
+  /* The report as a magazine (Bido 2026-11-03): contents cards up top, one figure and one short headline per chapter
+     (Bido 2026-12-22), and a plain line under each chapter's title. Lines are built from the data, never invented. */
   function renderStory(a) {
     var old = $("pp-story"); if (old) old.remove();
     [].forEach.call(document.querySelectorAll(".pp-head__story"), function (n) { n.remove(); });
@@ -292,31 +293,30 @@
       else if (p.views == null && p.likes != null && bestKind !== "views" && p.likes > best) { best = p.likes; bestKind = "likes"; }
       else if (!best && p.likes != null) { best = p.likes; bestKind = "likes"; }
     });
-    if (best) out.push({ sec: "pp-posts-sec", fig: num(best), term: "Best post",
+    if (best) out.push({ sec: "pp-posts-sec", fig: num(best), head: bestKind + " on the best post",
       line: "The best post here reached " + num(best) + " " + bestKind + (a.avg_views ? ", against " + num(a.avg_views) + " on an average post." : ".") });
     if (a.fake_followers_pct != null) {
       var real = Math.max(0, 100 - a.fake_followers_pct);
-      out.push({ sec: "pp-real-sec", fig: Math.round(real) + "%", term: "Real followers",
+      out.push({ sec: "pp-real-sec", fig: Math.round(real) + "%", head: "real followers",
         line: Math.round(real) + "% of " + num(a.followers || c.followers) + " followers look like real people" + (a.fake_likers_pct != null ? "; " + pct(a.fake_likers_pct, 0) + " of likers look fake." : ".") });
     }
-    if (a.er != null) out.push({ sec: "pp-h-perf", fig: pct2(a.er), term: "Engagement",
+    if (a.er != null) out.push({ sec: "pp-h-perf", fig: pct2(a.er), head: "engagement rate",
       line: "Engagement is " + pct2(a.er) + (a.avg_likes && !a.likes_hidden ? ", with about " + num(a.avg_likes) + " likes" + (a.avg_comments ? " and " + num(a.avg_comments) + " comments" : "") + " a post." : ".") });
     var brands = (a.brands || []).filter(function (b) { return b && b.logo; }), ci = a.creator_interests || [];
-    if (brands.length || ci.length) out.push({ sec: "pp-net-sec", fig: brands.length ? String(brands.length) : String(ci.length), term: brands.length ? "Brands" : "Interests",
+    if (brands.length || ci.length) out.push({ sec: "pp-net-sec", fig: brands.length ? String(brands.length) : String(ci.length), head: brands.length ? (brands.length === 1 ? "brand worked with or mentioned" : "brands worked with or mentioned") : (ci.length === 1 ? "main topic" : "main topics"),
       line: (brands.length ? "Has worked with or talked about " + brands.length + (brands.length === 1 ? " brand" : " brands") : "") + (ci.length ? (brands.length ? "; " : "") + "talks most about " + ci.slice(0, 3).join(", ").toLowerCase() : "") + "." });
     var au = a.audience || {}, cs = au.countries || [];
-    if (cs.length) out.push({ sec: "pp-aud-sec", fig: pct(cs[0].pct, 0), term: "Top audience",
+    if (cs.length) out.push({ sec: "pp-aud-sec", fig: pct(cs[0].pct, 0), head: "of the audience in " + countryName(cs[0].code),
       line: pct(cs[0].pct, 0) + " of the audience is in " + countryName(cs[0].code) + (cs[1] ? ", then " + countryName(cs[1].code) + " at " + pct(cs[1].pct, 0) : "")
         + (au.gender && au.gender.female != null ? "; " + pct(au.gender.female, 0) + " women." : ".") });
     var tags = (a.hashtags || []).filter(function (h) { return String(h.tag).charAt(0) !== "@"; });
-    if (tags.length) out.push({ sec: "pp-tags-sec", fig: String(tags[0].tag), term: "Top hashtag",
+    if (tags.length) out.push({ sec: "pp-tags-sec", fig: String(tags[0].tag), head: "most used hashtag",
       line: "Most used: " + tags.slice(0, 3).map(function (h) { return h.tag; }).join(", ") + "." });
     if (!out.length) return;
     var box = document.createElement("nav"); box.id = "pp-story"; box.className = "pp-story"; box.setAttribute("aria-label", "In this report");
-    box.innerHTML = '<p class="pp-story__k">In this report</p><div class="pp-story__cards">' + out.map(function (o, i) {
+    box.innerHTML = '<p class="pp-story__k">In this report</p><div class="pp-story__cards" data-n="' + out.length + '">' + out.map(function (o, i) {
       return '<a class="pp-story__card" href="#' + o.sec + '" data-sec="' + o.sec + '">'
-        + '<b class="pp-story__fig"' + arDir(o.fig) + ">" + esc(o.fig) + '</b><span class="pp-story__term">' + esc(o.term) + "</span>"
-        + '<span class="pp-story__line">' + esc(o.line) + "</span></a>";
+        + '<b class="pp-story__fig"' + arDir(o.fig) + ">" + esc(o.fig) + '</b> <span class="pp-story__head">' + esc(o.head) + "</span></a>";
     }).join("") + "</div>";
     var at = $("pp-plat") && !$("pp-plat").hidden ? $("pp-plat") : $("pp-id");
     var band = $("pp-gate-band"); if (band && band.previousElementSibling === $("pp-id")) at = band;
@@ -461,7 +461,7 @@
          : '<p class="pp-badge pp-badge--locked"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg><span><b>' +
            (D.gate && D.gate.state !== "unlocked" ? "Full analysis locked</b><small>Headline numbers are free" : "Not analysed yet</b><small>Basics only") + "</small></span></p>")
       + '<h1 class="pp-name">' + esc(c.name) + "</h1>"
-      + '<p class="pp-line"><span class="pp-code">' + esc(c.code) + "</span>" + line.map(esc).join(" · ") + (c.tier || c.band ? " · " + esc(c.tier || BANDS[c.band]) + " tier" : "") + "</p>"
+      + '<p class="pp-line"><span class="pp-code">' + esc(c.code) + "</span>" + line.map(esc).join(" · ") + (c.tier || c.band ? " · " + esc(String(c.tier || BANDS[c.band]).replace(/\s*tier$/i, "").replace(/-$/, "")) + " tier" : "") + "</p>"
       + '<div class="pp-handles">' + handles + "</div>"
       + '<dl class="pp-key">' + key.map(function (k) { return "<div><dt>" + k[0] + "</dt><dd>" + esc(k[1]) + (k[2] ? " " + k[2] : "") + "</dd></div>"; }).join("") + "</dl>"
       + bio
