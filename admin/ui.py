@@ -372,6 +372,9 @@ dialog#pal::backdrop{background:rgba(18,18,18,.5)}
 .pal-list{list-style:none;margin:0;padding:8px;max-height:52vh;overflow:auto}
 .pal-list li a{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;text-decoration:none}
 .pal-list li a small{color:var(--gray);margin-left:auto}
+.hv-maw{display:inline-block;vertical-align:middle;direction:ltr;unicode-bidi:isolate;white-space:nowrap;margin:-4px 4px;padding:5px 9px 4px;background:#fff;color:#121212;border:1.5px solid #121212;border-radius:6px;box-shadow:inset 0 0 0 1.5px #fff,inset 0 0 0 2.5px #121212;font:400 15px/1 "Bebas Neue",Arial,sans-serif;letter-spacing:.06em;text-transform:uppercase}
+.hv-maw::before{content:"Mawthooq"}
+.hv-maw[data-no]::before{content:"Mawthooq " attr(data-no)}
 .pal-list li a[aria-selected=true],.pal-list li a:hover{background:#f1efea}
 .pal-list h4{margin:10px 12px 4px;font-size:var(--t-xs,12px);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 .pal-foot{padding:10px 18px;border-top:1px solid var(--line);font-size:var(--t-xs,12px);color:var(--gray)}
@@ -905,7 +908,9 @@ def shell(title, body, active, u, name, pulse, pulse_payload, pulse_js, user_ema
         '<meta name="apple-mobile-web-app-title" content="HV Admin"><meta name="apple-mobile-web-app-status-bar-style" content="black">'
         '<link rel="manifest" href="' + u("/manifest.webmanifest") + '"><link rel="apple-touch-icon" href="' + u("/static/icon-180.png") + '">'
         '<link rel="icon" href="' + u("/static/icon-32.png") + '">'
-        "<title>" + e(title) + " — " + e(name) + '</title><link rel="stylesheet" href="' + u("/static/admin.css") + '"></head><body>'
+        "<title>" + e(title) + " — " + e(name) + '</title><link rel="stylesheet" href="' + u("/static/admin.css") + '">'
+        # The Mawthooq badge rule of the client pages (assets/js/hv-maw.js), on the spots where admin prints a creator's name.
+        + _MAW_TAG + '</head><body>'
         '<a class="skip" href="#main">Skip to content</a>'
         '<div class="app"><aside class="side" aria-label="Main">'
         '<a class="logo" href="' + u("/") + '"><img src="' + u("/static/logo-knockout.webp") + '" alt="HelloVoice" height="23"></a>'
@@ -1187,6 +1192,8 @@ def pct1(v):
 # The page scripts every admin page shares, served once as a cached file
 # instead of inline on every page (round 4: about 30 KB less per page).
 import hashlib as _hashlib
+_MAW_TAG = ('<script src="/assets/js/hv-maw.js" data-names="#main td strong, #main td b, #main td:has(> code), #main li a, #main li b, '
+            '#main h1, #main h2, #main h3, .vd-who b, a.to-roster, .crumbs b, #pal-list li a"></script>')
 SHELL_JS = SHELL_VER = ""
 
 

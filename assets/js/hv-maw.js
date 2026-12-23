@@ -56,11 +56,14 @@
   var NAMES = ['a[href*="creator/#c="]', ".cat-card__name", ".pp-name", ".db-name", ".db-cw__id h4", ".cmp-who__n b", ".db-pick__menu label", ".mx-who b", ".mx-next li b", ".mx-mrow__b b", ".pp-sum__f b", ".pp-ar",
     ".mx-cc__name", ".mx-cc__ar", ".mx-cvr__h b", ".mx-tc b", ".mx-pod__name", ".mx-mrow__name", ".pt-name", ".pt-mini b", ".aa-nm",
     ".hv-card__txt b", ".cx-sug__nm h3", ".ai-row__name", ".ac-item__name", ".ev-pn__t", ".ev-cp b", ".ev-out b"].join(",");
+  var EXTRA = document.currentScript && document.currentScript.getAttribute("data-names");   // the admin pages name their own spots
+  if (EXTRA) NAMES += "," + EXTRA;
   var BIOS = ".pp-bio p";
 
+  var SKIP = "textarea, select, script, style, .muted, .ev";       // fields, captions, and the licence page's own evidence
   function texts(el) {
     var out = [], w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), n;
-    while ((n = w.nextNode())) if (ANY.test(n.nodeValue)) out.push(n);
+    while ((n = w.nextNode())) if (ANY.test(n.nodeValue) && !n.parentNode.closest(SKIP)) out.push(n);
     return out;
   }
   function doName(el) {
@@ -68,7 +71,7 @@
       var left = parseName(t.nodeValue);
       if (left == null) return;
       var p = t.parentNode;
-      if (left) p.insertBefore(document.createTextNode(left + " "), t);
+      if (left) p.insertBefore(document.createTextNode((/^\s/.test(t.nodeValue) ? " " : "") + left + " "), t);
       if (!el.querySelector(".hv-maw")) p.insertBefore(badge(""), t);
       p.removeChild(t);
     });

@@ -61,6 +61,14 @@ class Pages(unittest.TestCase):
         for p in pages:
             self.assertRegex(p.read_text("utf-8"), re.compile(r"assets/js/hv-maw\.js"), str(p))
 
+    def test_admin_pages_load_the_rule_too(self):
+        import sys
+        sys.path.insert(0, str(ROOT / "admin"))
+        import ui
+        self.assertIn('src="/assets/js/hv-maw.js"', ui._MAW_TAG)
+        self.assertIn("data-names=", ui._MAW_TAG)
+        self.assertIn(".hv-maw::before", (ROOT / "admin/ui.py").read_text("utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()
