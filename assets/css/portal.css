@@ -1877,3 +1877,18 @@ body.sel-scores-off .cat-card .cat-score, body.sel-scores-off .cat-card .cat-pla
 /* Audit 2026-11-03: the nudge's close button keeps its 30px look with a 44px tap area. */
 .hv-nudge__x { position: relative; }
 .hv-nudge__x::after { content: ""; position: absolute; inset: -7px; }
+
+/* The Mawthooq badge that stands in for the written words in names and bios (hv-maw.js): the card stamp's
+   white plate and ink double rule, set straight so it sits in a line of text. */
+.hv-maw {
+  display: inline-block; vertical-align: middle; direction: ltr; unicode-bidi: isolate; white-space: nowrap;
+  margin: 2px .15em; padding: 5px 9px 4px; background: #fff; color: #121212; border: 1.5px solid #121212; border-radius: 6px;
+  box-shadow: inset 0 0 0 1.5px #fff, inset 0 0 0 2.5px #121212;
+  font: 400 15px/1 Bebasneue, Arial, sans-serif; letter-spacing: .06em; text-transform: uppercase; text-indent: 0;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.hv-maw::before { content: "Mawthooq"; }
+.hv-maw[data-no]::before { content: "Mawthooq " attr(data-no); }
+.pp-name .hv-maw { font-size: 22px; padding: 8px 12px 6px; border-radius: 8px; }
+/* the card's photo already carries the stamp */
+.cat-card:has(.lic-stamps) .cat-card__name .hv-maw { display: none; }

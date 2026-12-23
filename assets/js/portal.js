@@ -5025,8 +5025,24 @@
     bar.parentNode.insertBefore(box, bar.nextSibling);
   }
   // "Audience in" (item 226) was removed from the catalogue by the owner on 2026-10-23; the server still accepts `aud`.
+  // The creator's own page: Mawthooq on record puts the badge by the name (hv-maw.js draws it). The page redraws itself, so it is re-added.
+  function markCreatorLicence() {
+    var host = $("pp-id");
+    if (!host || !window.hvMaw) return;
+    api("GET", "/api/licences").then(function (r) {
+      if (!r.b || !r.b.ok) return;
+      var place = function () {
+        var m = /(?:^|[#&])c=([A-Za-z0-9-]+)/.exec(location.hash || "");
+        var mine = (m && !/[#&]sample=1\b/.test(location.hash) && (r.b.licences || {})[decodeURIComponent(m[1]).toUpperCase()]) || [];
+        if (mine.some(function (l) { return l.country === "SA"; })) window.hvMaw.mark(host.querySelector(".pp-name"));
+      };
+      place();
+      if ("MutationObserver" in window) new MutationObserver(place).observe(host, { childList: true });
+    });
+  }
   function mountLicences() {
     var page = document.body.getAttribute("data-page");
+    if (page === "creator") return markCreatorLicence();
     if (page !== "catalogue" && page !== "selection") return;
     api("GET", "/api/licences").then(function (r) {
       if (!r.b || !r.b.ok) return;
