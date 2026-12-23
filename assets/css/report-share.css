@@ -56,6 +56,8 @@
 .hv-shared .cat-brand, .hv-shared .cat-brand a { pointer-events: none; }
 /* A selection link with analyses opened (Bido 2026-12-08): the card keeps its Profile analysis button. */
 .hv-shared.hv-shared--analysis .cat-card__analysis { display: inline-flex !important; }
+/* Only one sample creator is open (Bido 2026-12-13); the others show a muted lock and do nothing. */
+.hv-shared .cat-card__analysis.is-locked { opacity: .55; cursor: not-allowed; pointer-events: none; gap: 6px; align-items: center; }
 /* Competitor study: no way back to the selection or into the portal. */
 .hv-shared .ev-mi__hd a.ev-act, .hv-shared .ev-mi__hd a[href*="/selection/"] { display: none !important; }
 /* On the selection's dark cover the line button is a ghost on ink (DESIGN: Ghost on ink). */

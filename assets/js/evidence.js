@@ -10,7 +10,7 @@
   var marketPage = !!document.getElementById("ev-market");
   if (!marketPage && (!sec || !root)) return;
   // A client link to the competitor study gets its own page, "Who to book" (study-share.js, item 303).
-  if (marketPage && window.HV_SHARED && window.HV_SHARED.kind === "study") return;
+  if (marketPage && window.HV_SHARED && window.HV_SHARED.kind === "study" && !/[#&]view=map(&|$)/.test(location.hash || "")) return;   // view=map: the map itself (Bido 2026-12-13)
   var data = null, brandIx = 0, loadedFor = null;
 
   function token() {

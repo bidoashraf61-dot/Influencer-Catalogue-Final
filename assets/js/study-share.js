@@ -12,7 +12,7 @@
 (function () {
   "use strict";
   var SH = window.HV_SHARED;
-  if (!SH || SH.kind !== "study" || !document.getElementById("ev-market")) return;
+  if (!SH || SH.kind !== "study" || !document.getElementById("ev-market") || /[#&]view=map(&|$)/.test(location.hash || "")) return;
   var API = (window.CATALOGUE_CONFIG || {}).api || "/admin";
   var HV = window.HVReport = window.HVReport || {};
   var m = /(?:^|[#&])s=([A-Za-z0-9_-]+)/.exec(location.hash || "");

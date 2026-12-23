@@ -429,7 +429,7 @@
     // The team sees every analysis; a client sees the ones HelloVoice opened on this selection (Bido 2026-12-08).
     var open = (CURATED && CURATED.analysisOpen) || [];
     if (!teamViewer() && !open.length) return;
-    all("a.cat-card__analysis:not(.is-ready)").forEach(function (a) {
+    all("a.cat-card__analysis:not(.is-ready):not(.is-locked)").forEach(function (a) {
       if (!teamViewer() && open.indexOf(a.getAttribute("data-analysis")) < 0) return;
       a.classList.add("is-ready"); a.innerHTML = "Profile analysis" + ANALYSIS_ICON;
     });

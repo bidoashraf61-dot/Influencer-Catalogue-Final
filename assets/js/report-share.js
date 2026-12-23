@@ -28,6 +28,8 @@
     var m = new RegExp("[#&]" + k + "=([^&]+)").exec(location.hash || "");
     return m ? decodeURIComponent(m[1]) : "";
   }
+  var isDash = !!(here && here[0] === "campaign" && /\/campaign\/dashboard\/$/.test(path));
+  var isMap = !!(here && here[0] === "study" && /[#&]view=map(&|$)/.test(location.hash || ""));
   var ref = here ? hashArg(here[1]) : "";
   if (here && here[0] === "creator") ref = ref.toUpperCase();
 
@@ -147,6 +149,9 @@
       };
     }
     var meta = null;
+    // The creators whose analysis this link opens (the first of each tier). An older server sends no list: all open.
+    var analysisOpen = function (code) { if (!(meta && meta.analysis)) return false; return !(meta && meta.analysis_codes) || meta.analysis_codes.indexOf(String(code || "").toUpperCase()) >= 0; };
+    var I_LOCK = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg> ';
     var asked = (nativeFetch ? nativeFetch.call(window, API + "/api/report?r=" + encodeURIComponent(tok) + "&peek=1", { credentials: "include", cache: "no-store" })
       .then(function (r) { return r.json().then(function (b) { return { st: r.status, b: b }; }); })
       .catch(function () { return { st: 0, b: {} }; }) : Promise.resolve({ st: 0, b: {} }));
@@ -162,6 +167,7 @@
       // that creator's analysis as part of the same link.
       if (meta && meta.analysis && a.classList.contains("cat-card__analysis") && a.getAttribute("data-analysis")) {
         ev.preventDefault(); ev.stopPropagation();
+        if (!analysisOpen(a.getAttribute("data-analysis"))) return;      // locked: only the one sample opens
         location.href = ROOT + "creator/#c=" + encodeURIComponent(a.getAttribute("data-analysis")) + "&r=" + encodeURIComponent(tok);
         return;
       }
@@ -183,23 +189,44 @@
         + '<span class="rs-date rs-date--until" id="rs-until" hidden>' + I_CAL + "<span><small>Link open until</small><b></b></span><i></i></span>"
         + "</div></div>"
         // A shared selection is for deciding, not downloading (Bido 2026-11-03): no PDF in its bar.
-        + (here[0] === "selection" ? "" : '<button type="button" class="rs-btn rs-btn--lime" id="rs-pdf">' + I_DOWN + "<span>Download PDF</span></button>") + "</div>";
+        // Track opens as the live dashboard, with a Report view next to it (Bido 2026-12-13); the PDF belongs to the report.
+        + (here[0] === "study" ? '<button type="button" class="rs-btn rs-btn--line" id="rs-switch">' + (isMap ? "Report view" : "Map view") + "</button>" : "")
+        + (here[0] === "campaign" ? '<button type="button" class="rs-btn rs-btn--line" id="rs-switch">' + (isDash ? "Report view" : "Dashboard view") + "</button>" : "")
+        + (here[0] === "selection" || isDash || isMap ? "" : '<button type="button" class="rs-btn rs-btn--lime" id="rs-pdf">' + I_DOWN + "<span>Download PDF</span></button>") + "</div>";
       document.body.insertBefore(bar, document.body.firstChild);
       // Pages with their own sticky bar sit it under this one (campaign.css .hv-shared .mx-tabs).
       var barH = function () { document.documentElement.style.setProperty("--rs-bar-h", bar.offsetHeight + "px"); };
       barH(); window.addEventListener("resize", barH);
+      var sw = document.getElementById("rs-switch");
+      if (sw && here[0] === "study") sw.addEventListener("click", function () {
+        location.hash = isMap ? location.hash.replace(/&view=map/, "") : location.hash + "&view=map";
+        location.reload();
+      });
+      else if (sw) sw.addEventListener("click", function () {
+        location.href = ROOT + (isDash ? "campaign/#t=" : "campaign/dashboard/#t=") + encodeURIComponent(tok) + "&r=" + encodeURIComponent(tok);
+      });
       var pdf = document.getElementById("rs-pdf");
       if (pdf) pdf.addEventListener("click", function () { HV.download(this); });
       asked.then(function (res) {
         meta = res.b || {};
         if (res.st !== 200 || !meta.ok) return ended(meta.reason);
-        if (meta.analysis && here[0] === "selection") {
-          document.documentElement.classList.add("hv-shared--analysis");
+        if (here[0] === "selection") {
+          if (meta.analysis) document.documentElement.classList.add("hv-shared--analysis");
           var label = function () {
-            Array.prototype.forEach.call(document.querySelectorAll("a.cat-card__analysis:not(.is-ready)"), function (a) {
-              a.classList.add("is-ready");
+            Array.prototype.forEach.call(document.querySelectorAll("a.cat-card__analysis:not(.is-locked)"), function (a) {
               var t = a.firstChild;
-              if (t && t.nodeType === 3) t.nodeValue = "Profile analysis";
+              if (analysisOpen(a.getAttribute("data-analysis"))) {
+                if (a.classList.contains("is-ready") && t && t.nodeType === 3 && t.nodeValue === "Profile analysis") return;
+                a.classList.add("is-ready");
+                if (t && t.nodeType === 3) t.nodeValue = "Profile analysis";
+              } else {
+                // One sample analysis is open on a shared selection (Bido 2026-12-13); the rest show a lock.
+                a.classList.remove("is-ready"); a.classList.add("is-locked");
+                a.setAttribute("aria-disabled", "true");
+                a.setAttribute("tabindex", "-1");
+                a.setAttribute("title", meta.analysis ? "One full profile analysis is open as a sample. Ask HelloVoice to open more." : "Profile analysis is locked on this link. Ask HelloVoice to open it.");
+                a.innerHTML = I_LOCK + "Profile analysis locked";
+              }
             });
           };
           label();
