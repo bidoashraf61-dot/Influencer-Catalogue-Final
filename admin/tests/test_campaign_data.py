@@ -218,8 +218,14 @@ class CampaignData(unittest.TestCase):
         tok = db.campaign(k)["token"]
         s, b, _ = lead.get("/api/campaign/refresh?t=" + tok)
         self.assertEqual(s, 200, b)
+        self.assertTrue(b["posts"]["schedule"].startswith("Manual only"), b["posts"])        # the default since 2026-12-06
+        self.assertTrue(b["comments"]["schedule"].startswith("Manual only"), b["comments"])
+        import tracking
+        tracking.set_auto(True)
+        self.addCleanup(tracking.set_auto, False)
+        s, b, _ = lead.get("/api/campaign/refresh?t=" + tok)
         self.assertTrue(b["posts"]["schedule"].startswith("Every day at"), b["posts"])
-        self.assertTrue(b["comments"]["schedule"].startswith("Read 2 and 7 days"), b["comments"])
+        self.assertTrue(b["comments"]["schedule"].startswith("Read once a week"), b["comments"])
         self.assertNotIn("est", b["posts"]); self.assertNotIn("est", b["comments"])          # no dollars for clients
         import comments
         orig = comments._kick
@@ -270,12 +276,17 @@ class CampaignData(unittest.TestCase):
             n, since, est = cm._plan(conn, "Instagram", [ig])
             self.assertEqual((n, since), (10 + cm.MARGIN, None))                    # 10 new + margin, newest first
             n, since, est = cm._plan(conn, "YouTube", [yt])
-            self.assertEqual((n, since), (cm.MAX_PER_POST, 4))                      # only comments since the last read
+            self.assertEqual((n, since), (100, None))                               # 90 held of 100 reported: read in full (owner, 2026-10-27)
+            for i in range(90, 100):
+                conn.execute("INSERT INTO comments (content_id,campaign_id,code,platform,ext_id,text,read_at) VALUES (?,?,?,?,?,?,?)",
+                             (yt, k, "HV-MI-001", "YouTube", "x%d" % i, "c%d" % i, now))
+            n, since, est = cm._plan(conn, "YouTube", [yt])
+            self.assertEqual((n, since), (cm.MARGIN, 4))                            # nothing missing: only what came since the last read
             n, since, est = cm._plan(conn, "TikTok", [tt])
             self.assertEqual((n, since), (100, None))                               # no date filter: full, cheap
             self.assertAlmostEqual(est, 100 * 0.0003)
         b = cm.ACTORS["Instagram"][2](["u1", "u2"], 25, None)
-        self.assertEqual((b["maxCommentsPerPost"], b["sortOrder"]), (25, "recent"))
+        self.assertEqual(b, {"postUrls": ["u1", "u2"], "resultsPerPost": 25})            # automly's actor since 2026-11-02
         self.assertEqual(cm.ACTORS["TikTok"][2](["u1", "u2"], 100, None)["maxItems"], 200)
         self.assertIn("oldestCommentDate", cm.ACTORS["YouTube"][2](["u"], 300, 4))
         self.assertEqual(cm.ACTORS["Facebook"][2](["u"], 300, 4)["onlyCommentsNewerThan"], "4 days")

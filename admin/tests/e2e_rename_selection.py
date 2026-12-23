@@ -119,12 +119,11 @@ class RenameSelection(unittest.TestCase):
         c, _ = self.signup("owner@rename-team.com")
         token = self.sel(c, "Team list")
         sid = db.selection(token=token)["id"]
-        col, _ = self.signup("peer@rename-team.com")                    # same company: may look
-        self.assertEqual(col.get("/api/selection?s=" + token)[0], 200)
-        self.assertFalse(col.get("/api/selection?s=" + token)[1]["can_rename"])
-        self.assertFalse(self.acct_row(col, token)["can_rename"])
+        col, _ = self.signup("peer@rename-team.com")                    # same company, not invited: no access (2026-10-18)
+        self.assertIn(col.get("/api/selection?s=" + token)[0], (401, 404))
+        self.assertNotIn(token, str(col.get("/api/account")[1]))
         s, b, _ = col.post("/api/selection/rename", {"token": token, "name": "Hijacked"})
-        self.assertEqual((s, b.get("reason")), (403, "forbidden"))
+        self.assertIn(s, (403, 404), b)
 
         # invited one by one: the client's own controls (2026-10-15), so they may rename (decision 2026-10-20)
         inv, _ = self.signup("guest@rename-invited.com")

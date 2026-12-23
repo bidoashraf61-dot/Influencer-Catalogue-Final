@@ -222,9 +222,11 @@ class V3(unittest.TestCase):
         self.assertEqual(b["gate"]["state"], "unlocked")
         self.assertIn("77.77", json.dumps(b))
         self.assertEqual(self.bell(c)["items"][0]["kind"], "analysis_ready")
-        # a colleague on the same domain sees it unlocked too; another company does not
+        # it opens for the client who asked only: not for an uninvited colleague (2026-10-18), not for another company
         col, _ = self.signup("mate@sanofi.com")
-        self.assertEqual(col.get("/api/creator?c=HV-MD-004")[1]["gate"]["state"], "unlocked")
+        cb = col.get("/api/creator?c=HV-MD-004")[1]
+        self.assertEqual(cb["gate"]["state"], "outside")
+        self.assertNotIn("77.77", json.dumps(cb))
         other, _ = self.signup("x@bayer.com")
         self.assertNotIn("77.77", json.dumps(other.get("/api/creator?c=HV-MD-004")[1]))
 
@@ -266,9 +268,9 @@ class V3(unittest.TestCase):
             tok = o.post("/api/selection", {"name": "Eid", "codes": ["HV-MI-001", "HV-MI-002", "HV-MD-003"]})[1]["token"]
             sel = o.get("/api/selection?s=" + tok)[1]
             self.assertEqual((sel["role"], sel["status_counts"]["review"], sel["status_counts"]["creators"]), ("owner", 3, 3))
-            self.assertEqual(mate.get("/api/selection?s=" + tok)[1]["role"], "viewer")
+            self.assertIn(mate.get("/api/selection?s=" + tok)[0], (401, 404))        # same domain is not shared (2026-10-18)
             s, r, _ = mate.post("/api/selection/status", {"token": tok, "code": "HV-MI-001", "status": "approved"})
-            self.assertEqual((s, r["reason"]), (403, "not_owner"))
+            self.assertIn(s, (403, 404), r)
             s, r, _ = o.post("/api/selection/status", {"token": tok, "code": "HV-MI-001", "status": "unavailable"})
             self.assertEqual(s, 403)
             mailer.OUTBOX.clear()

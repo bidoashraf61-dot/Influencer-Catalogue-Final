@@ -32,8 +32,17 @@ import auth, db, gemini, guard, history, mailer, portal, server, team, views  # 
 from http.server import ThreadingHTTPServer  # noqa: E402
 
 
+def boot():
+    """Every table and column the live service makes when it starts, in the order server.main() makes them.
+    A new init() in main() belongs here too: without it these tests stop on "no such column"."""
+    import account, creators_private, evidence, intel_board, licence, push, report_shares, sel_manage, workspace
+    db.init(); history.init(); portal.init(); licence.init(); account.init(); workspace.init()
+    creators_private.ensure(); team.init(); evidence.init(); intel_board.init(); sel_manage.init(); push.init()
+    report_shares.init()
+
+
 def seed():
-    db.init(); history.init(); portal.init(); team.init()
+    boot()
     db.save_tier("Micro", "MI", 1500, 3000, reach="10-50K")
     db.save_tier("Mid-Tier", "MD", 5000, 9000, reach="50-250K")
     rows = [
@@ -43,12 +52,18 @@ def seed():
         ("HV-MD-004", "Lina H", "lina", "Instagram", 120000, "Dubai", "UAE", "Mid-Tier", "Skincare, Fashion"),
         ("HV-MI-005", "Omar T", "omar", "Instagram", 31000, "Riyadh", "Saudi Arabia", "Micro", "Technology, Gaming"),
     ]
+    add_creators(rows)
+    db.create_admin("boss@hellovoice.co.uk", auth.hash_password("correct-horse-battery"))
+
+
+def add_creators(rows):
+    """Creators on the roster. A shortlist only takes the brief's platform, country and exact product space (items
+    273-285, 2026-10-29), so a test that needs several picks adds creators that match its own brief."""
     for code, name, handle, plat, fol, city, nat, tier, interest in rows:
         db.upsert_creator({"code": code, "name": name, "handle": handle, "platform": plat, "followers": fol, "city": city,
                            "nationality": nat, "tier": tier, "interest": interest, "photo": None,
                            "profiles": json.dumps([{"platform": plat, "url": "https://x/" + handle, "followers": fol}]),
                            "active": 1, "note": "", "sort": 0})
-    db.create_admin("boss@hellovoice.co.uk", auth.hash_password("correct-horse-battery"))
 
 
 def stub(body):
@@ -211,12 +226,12 @@ class Portal(unittest.TestCase):
         s, b, _ = c.post("/api/brief/run", {"answers": ans, "name": "Skin launch"})
         self.assertEqual(s, 200, b)
         codes = [p["code"] for p in b["picks"]]
-        self.assertTrue(set(codes) <= {"HV-MI-001", "HV-MI-002", "HV-MI-005", "HV-MD-004"})
-        self.assertNotIn("HV-MD-003", codes)                       # TikTok-only: filtered by platform
-        self.assertEqual(codes[0], "HV-MI-001")                     # skincare + Riyadh beats the rest
+        # platform, country and product space are must-haves (2026-10-29): 003 is on TikTok, 004 lives in the UAE,
+        # 002 and 005 are not skincare creators
+        self.assertEqual(codes, ["HV-MI-001"])
         self.assertTrue(b["narrated"] and b["picks"][0]["why"])
         self.assertEqual((b["spent"], b["credits"]), (5, 45))
-        self.assertTrue(all(p["score"] is not None and p["basis"] == "roster" for p in b["picks"]))
+        self.assertEqual([(p["score"], p["basis"]) for p in b["picks"]], [(None, "unscored")])   # no post numbers on file: listed, never given a made-up score
         # the selection is real, owned by this client, and the existing page scores it
         s, sel, _ = c.get("/api/selection?s=" + b["token"])
         self.assertEqual(s, 200, sel)
@@ -560,9 +575,11 @@ class Portal(unittest.TestCase):
         c, _ = self.signup("guess@pfizer.com")
         cid = portal.user_by_email("guess@pfizer.com")["code_id"]
         s, r, _ = c.post("/api/brief/guess", {"text": "8 micro creators on Instagram in Riyadh for a sunscreen launch, 120k SAR"})
-        self.assertEqual(r["answers"], {"goal": "awareness", "platforms": ["Instagram"], "market": "SA", "category": ["skincare"],
+        self.assertEqual(r["answers"], {"goal": "awareness", "platforms": ["Instagram"], "category": ["skincare"],
                                         "budget": "150", "count": "8"})
-        self.assertEqual(r["missing"], [])
+        self.assertEqual(r["missing"], ["market"])                        # a city is not a country any more (item 274, 2026-10-29): it is asked
+        s, r, _ = c.post("/api/brief/guess", {"text": "8 micro creators on Instagram in Saudi Arabia for a sunscreen launch, 120k SAR"})
+        self.assertEqual((r["answers"]["market"], r["missing"]), ("SA", []))
         self.assertEqual(portal.balance(cid), 50)                        # nothing spent
         seen = []
         orig = gemini.STUB
@@ -630,6 +647,14 @@ class Portal(unittest.TestCase):
         s, r, _ = c.post("/api/selection", {"name": "My picks", "codes": ["HV-MI-001", "HV-MD-004", "HV-MI-005"]})
         token = r["token"]
         self.assertIsNone(c.get("/api/brief/for?s=" + token)[1]["brief"])
+        nums = {"HV-MI-001": 4.6, "HV-MD-004": 1.5, "HV-MI-005": 1.0}      # only creators with post numbers are scored
+        for code, er in nums.items():
+            db.save_analysis(code, {"followers": 42000, "er": er, "avg_likes": 900, "avg_views": 2000 * er, "basic": True}, platform="Instagram")
+
+        def forget():
+            with db.connect() as conn:
+                conn.execute("DELETE FROM creator_analysis WHERE code IN (?,?,?)", tuple(nums))
+        self.addCleanup(forget)
         ans = {"goal": "awareness", "platforms": ["Instagram"], "market": "SA", "category": ["skincare"]}
         s, r, _ = c.post("/api/brief/attach", {"token": token, "answers": ans})
         self.assertEqual(s, 200, r)
@@ -640,29 +665,29 @@ class Portal(unittest.TestCase):
         sel = db.selection(token=token)
         self.assertEqual(sel["objective"], "Awareness")
         scores = c.get("/api/brief/scores?b=%d" % r["brief_id"])[1]["scores"]
-        self.assertEqual(len(scores), 4)                                 # every Instagram creator, for the catalogue badges
+        self.assertEqual(set(scores), set(nums))                         # every Instagram creator with numbers, for the catalogue badges
         other, _ = self.signup("x@gsk.com")
         self.assertEqual(other.post("/api/brief/attach", {"token": token, "answers": ans})[0], 404)
         self.assertEqual(other.get("/api/brief/scores?b=%d" % r["brief_id"])[0], 404)
 
-    def test_42_colleagues_share_selections_and_campaigns(self):
+    def test_42_colleagues_share_only_by_invite(self):
+        """Owner, 2026-10-18: the same email domain shares nothing; an invite opens that one selection."""
         a, _ = self.signup("one@astrazeneca.com")
         b, _ = self.signup("two@astrazeneca.com")
         z, _ = self.signup("three@sanofi.com")
         token = a.post("/api/selection", {"name": "Team list", "codes": ["HV-MI-001"]})[1]["token"]
-        self.assertEqual(b.get("/api/selection?s=" + token)[0], 200)
-        self.assertNotEqual(z.get("/api/selection?s=" + token)[0], 200)
-        team = b.get("/api/team")[1]
-        self.assertTrue(any(x["token"] == token for x in team["selections"]))
+        for who in (b, z):
+            self.assertNotEqual(who.get("/api/selection?s=" + token)[0], 200)
+        self.assertNotIn(token, json.dumps(b.get("/api/team")[1]))
         cid = db.create_campaign("Shared", "AZ", portal.user_by_email("one@astrazeneca.com")["code_id"])
         db.save_campaign(cid, status="live")
-        self.assertTrue(any(k["name"] == "Shared" for k in b.get("/api/campaigns")[1]["campaigns"]))
-        self.assertFalse(any(k["name"] == "Shared" for k in z.get("/api/campaigns")[1]["campaigns"]))
-        db.set_setting("team_sharing", False)
-        try:
-            self.assertNotEqual(b.get("/api/selection?s=" + token)[0], 200)
-        finally:
-            db.set_setting("team_sharing", True)
+        self.assertTrue(any(k["name"] == "Shared" for k in a.get("/api/campaigns")[1]["campaigns"]))
+        for who in (b, z):
+            self.assertFalse(any(k["name"] == "Shared" for k in who.get("/api/campaigns")[1]["campaigns"]))
+        import access
+        access.invite(db.selection(token=token), "two@astrazeneca.com", "test")
+        self.assertEqual(b.get("/api/selection?s=" + token)[0], 200)
+        self.assertNotEqual(z.get("/api/selection?s=" + token)[0], 200)
 
     def test_43_credit_request_and_grant(self):
         c, _ = self.signup("more@bayer.com")
@@ -1120,7 +1145,7 @@ class Portal(unittest.TestCase):
     def test_85_ai_selection_is_named_before_it_opens(self):
         # The AI shortlist is saved as "AI shortlist"; the client's name replaces it and nothing else.
         c, _ = self.signup("namer@pfizer.com")
-        ans = {"goal": "awareness", "platforms": ["Instagram"], "market": "SA", "category": ["skincare"], "count": "other:3 creators"}
+        ans = {"goal": "awareness", "platforms": ["Instagram"], "market": "SA", "category": ["skincare", "health care", "gaming"], "count": "other:3 creators"}
         s, b, _ = c.post("/api/brief/run", {"answers": ans})
         self.assertEqual(s, 200, b)
         self.assertEqual(len(b["picks"]), 3)                                   # the typed "Other" count is used

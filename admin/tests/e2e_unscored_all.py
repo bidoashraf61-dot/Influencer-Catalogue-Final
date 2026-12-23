@@ -49,11 +49,12 @@ class UnscoredAll(unittest.TestCase):
     def test_all_hides_every_score_and_labels_matching(self):
         c, _ = self.signup("unscored@glowderma.com")
         tok = self.selection(c, "Paused", ["HV-MI-001", "HV-MI-002"])
-        db.set_scores_published(tok)                                      # published by HelloVoice (gate, 2026-10-15)
-        a = self.admin()                                                 # scores are HelloVoice's alone (owner, 2026-10-20)
+        a = self.admin()
         s, sel, _ = a.get("/api/selection?s=" + tok)
         self.assertTrue(sel["scores"])                                   # scored before the switch
-        self.assertEqual(c.get("/api/selection?s=" + tok)[1]["scores"], {})   # the client: never a score
+        self.assertEqual(c.get("/api/selection?s=" + tok)[1]["scores"], {})   # the client: nothing before publishing
+        db.set_scores_published(tok)
+        self.assertTrue(c.get("/api/selection?s=" + tok)[1]["scores"])   # published: the client too (owner, 2026-10-25)
         db.set_setting("selections_unscored", "all")
         s, sel, _ = a.get("/api/selection?s=" + tok)
         self.assertEqual(sel["scores"], {})
@@ -62,7 +63,8 @@ class UnscoredAll(unittest.TestCase):
         self.assertEqual({k: v["fit"] for k, v in sel["verdicts"].items()},
                          {"HV-MI-001": "Matching", "HV-MI-002": "Matching"})
         s, sel, _ = c.get("/api/selection?s=" + tok)
-        self.assertFalse(any(v.get("fit") for v in sel["verdicts"].values()))   # and no fit badge for the client
+        self.assertEqual(sel["scores"], {})                              # published or not, the switch hides every number
+        self.assertEqual({v.get("fit") for v in sel["verdicts"].values()}, {"Matching"})   # the client reads the same label
         res = assistant._explain({}, "HV-MI-001")
         self.assertIsNone(res["score"])
         self.assertTrue(res["paused"])

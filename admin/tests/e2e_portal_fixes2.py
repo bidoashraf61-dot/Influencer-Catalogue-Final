@@ -32,7 +32,7 @@ from e2e_portal import Client  # noqa: E402
 import db, gating, gemini, guard, mailer, portal, selstatus, server, views  # noqa: E402
 from http.server import ThreadingHTTPServer  # noqa: E402
 
-DOC = {"followers": 42000, "er": 4.6, "avg_views": 9100, "fake_followers_pct": 8.0,
+DOC = {"followers": 42000, "er": 4.6, "avg_likes": 1500, "avg_views": 9100, "fake_followers_pct": 8.0,
        "audience": {"countries": [{"code": "SA", "pct": 78.0}, {"code": "EG", "pct": 8.0}],
                     "gender": {"female": 82.0, "male": 18.0}, "ages": [{"name": "25-34", "pct": 45.0}]}}
 ANSWERS = {"goal": "engagement", "platforms": ["Instagram"], "market": "SA", "category": ["skincare"],
@@ -92,8 +92,8 @@ class Fixes2(unittest.TestCase):
         b = self.scores(c, token)
         self.assertNotIn("needs_objective", b)
         self.assertEqual(b["brief"]["objective"], "Engagement")
-        self.assertEqual(b["scores"], {})                            # the client never gets a score
-        b = self.scores(self.admin(), token)   # scores are HelloVoice admins' alone (owner, 2026-10-20, item 174)
+        self.assertTrue(set(b["codes"]) <= set(b["scores"]))         # published above, so the client sees them (owner, 2026-10-25)
+        b = self.scores(self.admin(), token)
         self.assertIsNotNone(b["scores"]["HV-MI-001"]["score"])
         self.assertTrue(set(b["codes"]) <= set(b["scores"]))       # added creators included
 
@@ -110,8 +110,8 @@ class Fixes2(unittest.TestCase):
         db.save_campaign(k, selection_id=sel2["id"], objective="engagement")
         b = self.scores(c, token2)
         self.assertNotIn("needs_objective", b)
-        self.assertEqual(b["scores"], {})                            # the client never gets a score
-        self.assertIn("HV-MD-004", self.scores(self.admin(), token2)["scores"])   # scores are HelloVoice admins' alone (owner, 2026-10-20, item 174)
+        self.assertIn("HV-MD-004", b["scores"])                      # published above, so the client sees them (owner, 2026-10-25)
+        self.assertIn("HV-MD-004", self.scores(self.admin(), token2)["scores"])
 
     # -------------------------------------------- #9 the reject reason pop-up --
     def test_03_reject_reason_is_given_after_the_rejection(self):
@@ -137,12 +137,14 @@ class Fixes2(unittest.TestCase):
         b = self.scores(c, token)
         self.assertEqual((b["status"]["HV-MI-001"]["s"], b["status"]["HV-MI-001"]["reason"]), ("rejected", "audience"))
         self.assertEqual(b["status_counts"]["rejected"], 1)
-        # a colleague sees the reason but cannot change it
+        # a colleague who was not invited reaches neither the selection nor the reason (owner, 2026-10-18)
         col, _ = self.signup("rana@why-test.com")
-        b = self.scores(col, token)
-        self.assertEqual((b["role"], b["status"]["HV-MI-001"]["reason"]), ("viewer", "audience"))
+        s, r, _ = col.get("/api/selection?s=" + token)
+        self.assertIn(s, (401, 404))
+        self.assertNotIn("audience", json.dumps(r))
         s, r, _ = col.post("/api/selection/reason", {"token": token, "code": "HV-MI-001", "reason": "price"})
-        self.assertEqual((s, r.get("reason")), (403, "not_owner"))
+        self.assertIn(s, (403, 404))
+        self.assertEqual(self.scores(c, token)["status"]["HV-MI-001"]["reason"], "audience")
         # undo clears the reason with the rejection
         c.post("/api/selection/status", {"token": token, "code": "HV-MI-001", "status": "review"})
         self.assertEqual(self.scores(c, token)["status"]["HV-MI-001"]["reason"], "")

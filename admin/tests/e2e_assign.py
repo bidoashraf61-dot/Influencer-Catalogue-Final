@@ -236,7 +236,8 @@ class Assign(unittest.TestCase):
         self.assertEqual((db.campaign(k1)["code_id"], db.selection(sid)["code_id"]), (o_id, o_id))
         self.assertEqual(mailer.OUTBOX, [])
 
-    def test_08_colleague_on_the_same_domain_sees_it_read_only(self):
+    def test_08_colleague_on_the_same_domain_does_not_see_it(self):
+        """Owner, 2026-10-18: the same email domain shares nothing; a colleague must be invited."""
         c1, _ = self.signup("lead@teamco.com")
         c2, _ = self.signup("mate@teamco.com")
         lead = self.cid("lead@teamco.com")
@@ -245,10 +246,9 @@ class Assign(unittest.TestCase):
         a = self.admin()
         self.post(a, "/selections/assign", id=str(sid), client=str(lead), tell="1")
         self.assertTrue(self.sels(c1)[token]["mine"])
-        mate = self.sels(c2)[token]
-        self.assertFalse(mate["mine"])
-        self.assertFalse(mate.get("can_delete"))
-        self.assertTrue(any(i["kind"] == "sel_shared" for i in self.bell(c2)))        # the team hears too
+        self.assertNotIn(token, self.sels(c2))
+        self.assertIn(c2.get("/api/selection?s=" + token)[0], (401, 404))
+        self.assertFalse(any(i["kind"] == "sel_shared" for i in self.bell(c2)))
 
     def test_09_pending_or_missing_targets_refused(self):
         sid, _ = self.make("Missing", owner=None, campaigns=0)

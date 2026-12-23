@@ -103,9 +103,10 @@ class Fixes6(unittest.TestCase):
     def test_03_scores_carry_confidence_and_reach(self):
         c, _ = self.signup("score6@glowderma.com")
         tok = self.selection(c, "Scored", ["HV-MI-001", "HV-MI-002"])
-        db.set_scores_published(tok)                                      # published by HelloVoice (gate, 2026-10-15)
-        self.assertEqual(c.get("/api/selection?s=" + tok)[1]["scores"], {})   # the client never gets a score
-        s, sel, _ = self.admin().get("/api/selection?s=" + tok)   # scores are HelloVoice admins' alone (owner, 2026-10-20, item 174)
+        self.assertEqual(c.get("/api/selection?s=" + tok)[1]["scores"], {})   # nothing before HelloVoice publishes
+        db.set_scores_published(tok)
+        self.assertEqual(set(c.get("/api/selection?s=" + tok)[1]["scores"]), {"HV-MI-001", "HV-MI-002"})   # then the client sees them (2026-10-25)
+        s, sel, _ = self.admin().get("/api/selection?s=" + tok)
         for code in ("HV-MI-001", "HV-MI-002"):
             sc = sel["scores"][code]
             self.assertIn(sc["confidence"]["level"], ("high", "medium", "low"))

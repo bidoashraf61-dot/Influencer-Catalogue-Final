@@ -26,6 +26,7 @@ import history  # noqa: E402
 import inbox  # noqa: E402
 import mailer  # noqa: E402
 import portal  # noqa: E402
+import tracking  # noqa: E402
 import weekly  # noqa: E402
 
 DAY = 86400
@@ -44,6 +45,7 @@ def setUpModule():
                            "photo": None, "profiles": json.dumps([{"platform": "Instagram", "url": "https://x/" + code, "followers": fol}]),
                            "active": 1, "note": "", "sort": 0})
     mailer.CAPTURE = True
+    tracking.set_auto(True)                 # campaigns are manual-only by default since 2026-12-06; these jobs are the automatic ones
 
 
 def tearDownModule():
@@ -122,13 +124,29 @@ class Weekly(unittest.TestCase):
         notes = bell(u, "camp_weekly")
         self.assertEqual([n["title"].split(":")[0] for n in notes], ["No posts yet"])
 
-    def test_teammates_get_it_too(self):
+    def test_manual_only_sends_nothing(self):
+        """Owner, 2026-12-06: with automatic updates off (the default) no campaign rings by itself."""
+        u = account("manual@brand-m.com")
+        k = campaign(u, "Manual one", started_days_ago=9)
+        post(k, "HV-MI-001", 1, 20000, 1100)
+        tracking.set_auto(False)
+        try:
+            weekly.tick()
+            self.assertEqual(bell(u, "camp_weekly"), [])
+        finally:
+            tracking.set_auto(True)
+        weekly.tick()
+        self.assertEqual(len(bell(u, "camp_weekly")), 1)
+
+    def test_only_the_owner_gets_it_not_the_whole_domain(self):
+        """Owner, 2026-10-18: the same email domain shares nothing."""
         u = account("lead@brand-c.com")
         mate = account("mate@brand-c.com")
         k = campaign(u, "Team camp", started_days_ago=8)
         post(k, "HV-MI-003", 1, 4000, 100)
         weekly.tick()
-        self.assertEqual(len(bell(mate, "camp_weekly")), 1)
+        self.assertEqual(len(bell(u, "camp_weekly")), 1)
+        self.assertEqual(bell(mate, "camp_weekly"), [])
 
 
 class NextTime(unittest.TestCase):

@@ -45,6 +45,10 @@ class Fixes3(unittest.TestCase):
         selstatus.EMAIL_DELAY = 0
         for code in ("HV-MI-001", "HV-MI-002", "HV-MD-004"):
             db.save_analysis(code, {"followers": 42000, "er": 4.6, "avg_views": 9100, "basic": True}, platform="Instagram")
+        # replacements must match the brief: Saudi, Instagram, skincare (2026-10-29)
+        base.add_creators([("HV-MI-%d" % n, "Skin %d" % n, "skin%d" % n, "Instagram", 40000 + n, "Jeddah", "Saudi Arabia", "Micro", "Skincare") for n in (101, 102)])
+        for code in ("HV-MI-101", "HV-MI-102"):
+            db.save_analysis(code, {"followers": 40000, "er": 4.0, "avg_likes": 1500, "avg_views": 9000, "basic": True}, platform="Instagram")
         cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
         cls.base = "http://127.0.0.1:%d" % cls.httpd.server_address[1]
@@ -67,7 +71,6 @@ class Fixes3(unittest.TestCase):
     def test_01_goals_multi_select_scores_only_after_the_objective(self):
         c, _ = self.signup("hala@multi-goal.com")
         token = self.sel(c, "Multi goal", ["HV-MI-001", "HV-MI-002", "HV-MD-004"])
-        db.set_scores_published(token)                                      # published by HelloVoice (gate, 2026-10-15)
         s, b, _ = c.get("/api/selection?s=" + token)
         self.assertTrue(b.get("needs_objective"))
         self.assertEqual(b["scores"], {})
@@ -77,7 +80,9 @@ class Fixes3(unittest.TestCase):
         s, b, _ = c.get("/api/selection?s=" + token)
         self.assertNotIn("needs_objective", b)
         self.assertEqual(b["brief"]["objective"], "Awareness+Engagement")
-        self.assertEqual(b["scores"], {})                                  # never for a client (owner, 2026-10-20)
+        self.assertEqual(b["scores"], {})                                  # not before HelloVoice publishes them
+        db.set_scores_published(token)
+        self.assertTrue(set(b["codes"]) <= set(c.get("/api/selection?s=" + token)[1]["scores"]))   # then the client sees them (owner, 2026-10-25)
         b = self.admin().get("/api/selection?s=" + token)[1]               # HelloVoice reads them
         self.assertTrue(set(b["codes"]) <= set(b["scores"]))
         one = next(v for v in b["scores"].values() if v["score"] is not None)
@@ -123,7 +128,7 @@ class Fixes3(unittest.TestCase):
         self.assertEqual(s, 200, b)
         self.assertTrue(b["ok"])
         picks = b["replacements"]
-        self.assertTrue(picks)
+        self.assertEqual({p["code"] for p in picks}, {"HV-MI-101", "HV-MI-102"})     # never one outside the brief
         for p in picks:
             self.assertNotIn(p["code"], ("HV-MI-001", "HV-MI-002"))
             self.assertTrue(p["why"].startswith("In Noha Magdy's place"), p["why"])
@@ -145,9 +150,10 @@ class Fixes3(unittest.TestCase):
         c, _ = self.signup("sami@repl-own.com")
         token = self.sel(c, "Owner only", ["HV-MI-001", "HV-MD-003"])
         c.post("/api/selection/status", {"token": token, "code": "HV-MD-003", "status": "rejected"})
-        mate, _ = self.signup("dana@repl-own.com")                  # same company: a viewer here
+        mate, _ = self.signup("dana@repl-own.com")                  # same company, not invited: it does not exist for them (2026-10-18)
         s, b, _ = mate.post("/api/selection/replace", {"token": token, "code": "HV-MD-003"})
-        self.assertEqual((s, b.get("reason")), (403, "not_owner"))
+        self.assertEqual(s, 404, b)
+        self.assertNotIn("replacements", b)
 
     # ------------------------------------------------- selection read / memo --
     def test_05_selection_payload_only_has_its_own_creators_and_memo_is_per_request(self):

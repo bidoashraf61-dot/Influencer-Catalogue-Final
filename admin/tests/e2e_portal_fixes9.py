@@ -117,18 +117,17 @@ class Fixes9(unittest.TestCase):
         self.assertTrue(lc["can_approve"])
         self.assertEqual(lc["steps"][2]["state"], "current")
         self.assertEqual(lc["steps"][1]["state"], "done")
-        # the bell rings for the owner AND the colleague; no email to either
-        for who in (owner, mate):
-            items = self.bell(who)["items"]
-            self.assertTrue(any(i["kind"] == "quote_ready" and "Ramadan 9" in i["rest"] for i in items), items)
+        # the bell rings for the owner; a colleague who was not invited hears nothing (2026-10-18); no email to either
+        items = self.bell(owner)["items"]
+        self.assertTrue(any(i["kind"] == "quote_ready" and "Ramadan 9" in i["rest"] for i in items), items)
+        self.assertNotIn("Ramadan 9", json.dumps(self.bell(mate)))
         self.assertEqual(self.to_client(), [])
         self.assertFalse(any("owner9@" in m["to"] or "mate9@" in m["to"] for m in mailer.OUTBOX))
 
-        # a colleague sees the chip and timeline but can neither approve nor change anything
-        ml = self.state(mate, tok)
-        self.assertEqual((ml["key"], ml["role"], ml["can_approve"], ml["warn"]), ("ready", "viewer", False, ""))
+        # that colleague can neither open it nor approve it
+        self.assertIn(mate.get("/api/selection?s=" + tok)[0], (401, 404))
         s, r, _ = mate.post("/api/selection/quote/approve", {"token": tok})
-        self.assertEqual((s, r["reason"]), (403, "not_owner"))
+        self.assertIn(s, (403, 404), r)
         self.assertEqual(self.state(owner, tok)["key"], "ready")
 
         # 3 Quote ready -> Approved, by the owner only
@@ -143,8 +142,8 @@ class Fixes9(unittest.TestCase):
         # approving again changes nothing
         s, r, _ = owner.post("/api/selection/quote/approve", {"token": tok})
         self.assertEqual((s, r["lifecycle"]["key"]), (200, "approved"))
-        # the colleague is told on the bell; the team (not the client) gets the email
-        self.assertTrue(any(i["kind"] == "quote_approved" for i in self.bell(mate)["items"]))
+        # the uninvited colleague hears nothing (2026-10-18); the team (not the client) gets the email
+        self.assertFalse(any(i["kind"] == "quote_approved" for i in self.bell(mate)["items"]))
         self.assertFalse(any(i["kind"] == "quote_approved" for i in self.bell(owner)["items"]))   # they did it themselves
         self.assertEqual(self.to_client(), [])
         self.assertTrue(any(m["to"] == "team@hellovoice.co.uk" and "approved the quote" in m["text"] for m in mailer.OUTBOX))
@@ -161,7 +160,7 @@ class Fixes9(unittest.TestCase):
         self.assertTrue(lc["steps"][4]["at"])
         self.assertEqual(lc["campaign"]["name"], "Ramadan 9")
         self.assertTrue(any(i["kind"] == "camp_live" for i in self.bell(owner)["items"]))
-        self.assertEqual(self.state(mate, tok)["key"], "live")
+        self.assertIn(mate.get("/api/selection?s=" + tok)[0], (401, 404))
         db.save_campaign(k_id, status="ended")
         lc = self.state(owner, tok)
         self.assertEqual((lc["key"], lc["label"]), ("completed", "Completed"))
@@ -231,7 +230,7 @@ class Fixes9(unittest.TestCase):
         mate, _ = self.signup("mate94@glowderma.com")
         tok = self.selection(owner, "Own 9")
         s, r = self.request_quote(mate, tok, "Mate")
-        self.assertEqual(s, 403)
+        self.assertIn(s, (403, 404), r)
         self.assertEqual(self.state(owner, tok)["key"], "draft")
         s, r = self.request_quote(owner, tok)
         self.assertEqual(s, 200)

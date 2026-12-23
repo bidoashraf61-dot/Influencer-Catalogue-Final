@@ -1,4 +1,7 @@
-"""Scoring v2 (fix batch 6): peer percentiles, size neutrality, limited data, multi-goal, caps, record."""
+"""What scoring must still do since fix batch 6, whatever the engine: size neutrality, output shape, multi-goal,
+the fake-follower cap, a track record that is shown but never moves the number. The score itself is v5 (published ranges, test_score_v5.py) with v4 behind a
+setting (test_scoring_v4.py: medians, consistency and interest). The v2 rules those replaced are gone with their
+tests: peer percentiles, global estimates at half weight, the record nudge, the neutral 50."""
 import random
 import sys
 import unittest
@@ -35,17 +38,11 @@ class Scoring(unittest.TestCase):
         return dict({"followers": followers, "er": er, "er_basis": "views", "avg_views": followers * views_rate, "basic": True,
                      "sample_posts": 20}, **extra)
 
-    def test_peer_percentile_is_the_part(self):
-        top = fit.score_core(self.tt(50000, 8.8, 0.55), "TikTok", objective="Awareness")
-        mid = fit.score_core(self.tt(50000, 5.0, 0.32), "TikTok", objective="Awareness")
-        low = fit.score_core(self.tt(50000, 1.2, 0.07), "TikTok", objective="Awareness")
-        self.assertGreater(top["score"], mid["score"] + 20)
+    def test_better_numbers_score_higher(self):
+        top, mid, low = [fit.score_core(self.tt(50000, er, vr), "TikTok", objective="Awareness") for er, vr in ((8.8, 0.55), (5.0, 0.32), (1.2, 0.07))]
+        self.assertGreater(top["score"], mid["score"])
         self.assertGreater(mid["score"], low["score"] + 20)
-        self.assertTrue(40 <= mid["score"] <= 60, mid["score"])
-        parts = {p["key"]: p for p in top["parts"]}
-        self.assertEqual(parts["engagement"]["src"], "peers")
-        self.assertGreater(parts["engagement"]["s"], 0.9)
-        self.assertIn("ahead of", top["strengths"][0])
+        self.assertGreater(top["parts"][0]["s"], low["parts"][0]["s"])
 
     def test_size_does_not_move_the_score(self):
         scores = [fit.score_core(self.tt(f, 5.0, 0.32), "TikTok", objective="Awareness")["score"] for f in (8000, 60000, 300000, 750000)]
@@ -61,65 +58,24 @@ class Scoring(unittest.TestCase):
                   "confidence", "reach_followers", "limited_data"):
             self.assertIn(k, r)
         self.assertEqual(r["confidence"]["level"], "high")
-        self.assertEqual((r["confidence"]["posts"], r["confidence"]["source"]), (20, "peers"))
-        self.assertGreaterEqual(r["confidence"]["peers_n"], 30)
-        ig = fit.score_core({"followers": 50000, "er": 1.1, "basic": True, "sample_posts": 12}, "Instagram", objective="Engagement")
-        self.assertEqual(ig["confidence"]["level"], "medium")                  # one benchmarked factor, 12 posts
-        self.assertTrue(ig["limited_data"])
+        self.assertEqual((r["confidence"]["posts"], r["confidence"]["source"]), (20, "v5"))
 
-    def test_limited_data_when_a_peer_cell_is_thin(self):
-        # Snapchat has no peers: parts fall back to the global estimate, count for half, and the score says so
-        r = fit.score_core({"followers": 50000, "avg_views": 9000, "basic": True}, "Snapchat", objective="Awareness")
-        self.assertEqual([p["src"] for p in r["parts"]], ["global"])
-        self.assertEqual(r["confidence"]["level"], "low")
-        r = fit.score_core({"followers": 50000, "basic": True}, "Snapchat", objective="Awareness")
-        self.assertIsNone(r["score"])        # nothing to go on at all
-        r = fit.score_core({"followers": 50000, "avg_views": 9000, "er": 3.0, "basic": True}, "Snapchat", objective="Awareness")
-        parts = {p["key"]: p for p in r["parts"]}
-        self.assertEqual(parts["engagement"]["src"], "global")
-        self.assertEqual(parts["views"]["src"], "global")
-        self.assertEqual(r["confidence"]["level"], "low")
-        self.assertTrue(r["limited_data"])
-        self.assertIn("Limited data", r["conclusion"])
-        # a global estimate only counts for half, so it cannot carry the score alone
-        self.assertEqual(parts["engagement"]["w"], round(1.5 * 0.5, 2))
+    def test_nothing_to_grade_against_is_not_scored(self):
+        """No published range (Snapchat) or no post numbers: no score and a reason, never an estimate."""
+        for doc, plat in (({"followers": 50000, "avg_views": 9000, "er": 3.0, "basic": True}, "Snapchat"),
+                          ({"followers": 50000, "basic": True}, "Snapchat"),
+                          ({"followers": 40000, "basic": True, "roster_only": True}, "TikTok")):
+            r = fit.score_core(doc, plat, objective="Awareness", target={"category": "skincare"}, creator={"interest": "Skincare"})
+            self.assertIsNone(r["score"], doc)
+            self.assertEqual((r["parts"], r["confidence"]["level"], r["limited_data"]), ([], "low", True))
+            self.assertTrue(r["note"])
 
-    def test_consistency_only_with_a_series(self):
-        steady = self.tt(50000, 5.0, 0.32, views_spread=0.2, sample_posts=100)
-        wild = self.tt(50000, 5.0, 0.32, views_spread=3.0, sample_posts=100)
-        # no spread peers yet: the factor is left out, not guessed
-        self.assertNotIn("consistency", [p["key"] for p in fit.score_core(dict(steady), "TikTok", objective="Awareness")["parts"]])
-        rnd = random.Random(5)
-        benchmarks.SOURCE = lambda: peers() + [("TikTok", {"followers": rnd.randint(25000, 90000), "views_spread": rnd.uniform(0.3, 2.5)}) for _ in range(40)]
-        benchmarks.invalidate()
-        a = fit.score_core(dict(steady), "TikTok", objective="Awareness")
-        b = fit.score_core(dict(wild), "TikTok", objective="Awareness")
-        pa = {p["key"]: p for p in a["parts"]}["consistency"]["s"]
-        pb = {p["key"]: p for p in b["parts"]}["consistency"]["s"]
-        self.assertGreater(pa, 0.9)
-        self.assertLess(pb, 0.1)
-        self.assertGreater(a["score"], b["score"])
-
-    def test_medians_preferred_when_present(self):
-        a = fit.score_core(self.tt(50000, 5.0, 0.60), "TikTok", objective="Awareness")                       # a viral average
-        b = fit.score_core(self.tt(50000, 5.0, 0.60, median_views=50000 * 0.08), "TikTok", objective="Awareness")  # its median is low
-        self.assertGreater(a["score"], b["score"])
-
-    def test_interest_from_keywords_and_future_shares(self):
-        c = {"interest": "Skincare, Beauty, Lifestyle"}
-        d = self.tt(50000, 5.0, 0.32)
-        hit = fit.score_core(dict(d), "TikTok", objective="Awareness", target={"category": "skincare"}, creator=c)
-        miss = fit.score_core(dict(d), "TikTok", objective="Awareness", target={"category": "automotive"}, creator=c)
-        none = fit.score_core(dict(d), "TikTok", objective="Awareness")
-        self.assertGreater(hit["score"], miss["score"])
-        self.assertEqual(sorted(p["key"] for p in miss["parts"]), ["engagement", "interest", "views"])
-        self.assertNotIn("interest", [p["key"] for p in none["parts"]])
-        shares = fit.score_core(dict(d, interest_shares={"skincare": 80}), "TikTok", objective="Awareness", target={"category": "skincare"}, creator={"interest": ""})
-        w = {p["key"]: p for p in shares["parts"]}["interest"]
-        self.assertEqual((w["src"], w["s"]), ("doc", 1.0))
-        self.assertEqual(w["w"], 1.5)                                         # measured: full weight
-        kw = {p["key"]: p for p in hit["parts"]}["interest"]
-        self.assertEqual(kw["w"], 0.75)                                       # keywords: estimated, half weight
+    def test_interest_is_a_must_have_not_a_score(self):
+        """The product space decides who is shortlisted (matcher, 2026-10-29); it never moves the number."""
+        c, d = {"interest": "Skincare, Beauty, Lifestyle"}, self.tt(50000, 5.0, 0.32)
+        got = [fit.score_core(dict(d), "TikTok", objective="Awareness", target=t, creator=c) for t in ({"category": "skincare"}, {"category": "automotive"}, None)]
+        self.assertEqual(len({r["score"] for r in got}), 1)
+        self.assertFalse(any(p["key"] == "interest" for r in got for p in r["parts"]))
 
     def test_weights_and_multi_goal(self):
         W = fit.WEIGHTS_V2
@@ -139,19 +95,18 @@ class Scoring(unittest.TestCase):
         self.assertGreater(en, aw)
         self.assertTrue(min(aw, en) <= both <= max(aw, en))
 
-    def test_fake_followers_cap_and_record_nudge(self):
-        d = self.tt(50000, 8.8, 0.55, basic=False, fake_followers_pct=45.0)
-        r = fit.score_core(dict(d), "TikTok", objective="Awareness")
-        self.assertLessEqual(r["score"], fit.FAKE_CAP)
-        self.assertTrue(any("capped" in w for w in r["watchouts"]))
+    def test_fake_followers_cap_and_our_record_is_only_a_check(self):
         base = fit.score_core(self.tt(50000, 5.0, 0.32), "TikTok", objective="Awareness")["score"]
-        good = {"posts": 6, "campaigns": 2, "er": 3.0, "typical_er": 2.0}
-        few = dict(good, posts=3)
-        up = fit.score_core(self.tt(50000, 5.0, 0.32), "TikTok", objective="Awareness", record=good)
-        same = fit.score_core(self.tt(50000, 5.0, 0.32), "TikTok", objective="Awareness", record=few)
-        self.assertEqual(up["score"], base + fit.RECORD_NUDGE)
-        self.assertEqual(same["score"], base)                                  # a check, not a mover, under 5 posts
-        self.assertTrue(any(c["label"] == "Our campaigns" for c in same["checks"]))
+        r = fit.score_core(self.tt(50000, 5.0, 0.32, basic=False, fake_followers_pct=45.0), "TikTok", objective="Awareness")
+        self.assertGreater(base, fit.FAKE_CAP)
+        self.assertEqual(r["score"], fit.FAKE_CAP)                              # over the 30% limit: never above "Not recommended"
+        self.assertTrue(any("capped" in w for w in r["watchouts"]))
+        ok = fit.score_core(self.tt(50000, 5.0, 0.32, basic=False, fake_followers_pct=20.0), "TikTok", objective="Awareness")
+        self.assertEqual(ok["score"], base)                                    # under it: the number does not move
+        rec = {"posts": 6, "campaigns": 2, "er": 3.0, "typical_er": 2.0}
+        up = fit.score_core(self.tt(50000, 5.0, 0.32), "TikTok", objective="Awareness", record=rec)
+        self.assertEqual(up["score"], base)
+        self.assertTrue(any(c["label"] == "Our campaigns" for c in up["checks"]))
 
     def test_conversion_reads_as_traffic(self):
         d = self.tt(50000, 5.0, 0.32)
@@ -160,14 +115,6 @@ class Scoring(unittest.TestCase):
         self.assertEqual(fit.score_core(dict(d), "TikTok", objective="Conversion")["objective"], "Traffic")
         bal = fit.score_core(dict(d), "TikTok", objective="Balanced")
         self.assertEqual(bal["objective"], "Balanced")
-
-    def test_roster_only_gets_a_neutral_listed_number(self):
-        r = fit.score_core({"followers": 40000, "basic": True, "roster_only": True}, "TikTok", objective="Awareness",
-                           target={"category": "skincare"}, creator={"interest": "Skincare"})
-        self.assertIsNotNone(r["score"])
-        self.assertEqual(r["confidence"]["level"], "low")
-        none = fit.score_core({"followers": 40000, "basic": True, "roster_only": True}, "TikTok", objective="Awareness")
-        self.assertEqual(none["score"], 50)
 
     def test_real_roster_cells_score_sensibly(self):
         peerfix.load_peers()

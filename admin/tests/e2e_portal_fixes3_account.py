@@ -135,39 +135,37 @@ class Fixes3Account(unittest.TestCase):
         c, _ = self.signup("maha@team-del.com")
         token = self.sel(c, "Team shortlist", ["HV-MI-001"])
         col, _ = self.signup("sara@team-del.com")
-        row = self.listed(col).get(token)
-        self.assertIsNotNone(row)                                  # shared with the colleague
-        self.assertFalse(row["can_delete"])
+        self.assertNotIn(token, self.listed(col))                  # same domain is not shared (owner, 2026-10-18)
         s, b, _ = col.post("/api/selection/delete", {"token": token})
-        self.assertEqual((s, b.get("reason")), (403, "not_yours"))
+        self.assertEqual(s, 404, b)
         self.assertIsNone(db.selection(token=token)["deleted_at"])
         # an outsider does not even learn it exists
         out, _ = self.signup("x@elsewhere-del.com")
         s, b, _ = out.post("/api/selection/delete", {"token": token})
         self.assertEqual(s, 404)
 
-    def test_02b_colleague_can_look_but_never_edit(self):
-        """Same company is not shared editing: only the selection's owner may tag, re-save,
-        set the objective or save an ROI estimate on it. A colleague's re-save is their own copy."""
+    def test_02b_colleague_can_neither_look_nor_edit(self):
+        """Same company is not shared (owner, 2026-10-18): a colleague who was not invited cannot open the
+        selection, tag it, or set its objective. Their re-save is their own copy."""
         c, _ = self.signup("owner@only-own.com")
         token = self.sel(c, "Owner list", ["HV-MI-001", "HV-MI-002"])
         col, _ = self.signup("peer@only-own.com")
-        self.assertEqual(col.get("/api/selection?s=" + token)[0], 200)          # looks: fine
+        self.assertIn(col.get("/api/selection?s=" + token)[0], (401, 404))
         s, b, _ = col.post("/api/selection/tags", {"token": token, "code": "HV-MI-001", "tags": ["Mine"]})
-        self.assertEqual((s, b.get("reason")), (403, "not_owner"))
+        self.assertIn(s, (403, 404), b)
         s, b, _ = c.post("/api/selection/tags", {"token": token, "code": "HV-MI-001", "tags": ["Keep"]})
         self.assertEqual((s, b.get("ok")), (200, True), b)                       # the owner: fine
         # the quote request: the owner may, a colleague may not, an unsaved list (no token) is the sender's own
         q = {"name": "P", "company": "Own", "email": "p@only-own.com", "phone": "1", "selection_name": "Owner list",
              "selection": ["HV-MI-001"]}
         s, b, _ = col.post("/api/request", dict(q, token=token))
-        self.assertEqual((s, b.get("reason")), (403, "not_owner"))
+        self.assertIn(s, (403, 404), b)
         s, b, _ = c.post("/api/request", dict(q, token=token))
         self.assertEqual((s, b.get("ok")), (200, True), b)
         s, b, _ = col.post("/api/request", q)
         self.assertEqual((s, b.get("ok")), (200, True), b)
         s, b, _ = col.post("/api/brief/attach", {"token": token, "answers": {"objective": ["Awareness"]}})
-        self.assertEqual((s, b.get("reason")), (403, "not_owner"))
+        self.assertIn(s, (403, 404), b)
         # a colleague re-saving the same token must not change the owner's creators
         s, b, _ = col.post("/api/selection", {"token": token, "name": "Owner list", "codes": ["HV-MI-001"]})
         self.assertEqual(s, 200, b)
@@ -187,8 +185,11 @@ class Fixes3Account(unittest.TestCase):
         tok = self.sel(owner, "Not theirs", ["HV-MI-001"])
         self.assertFalse(owner.get("/api/me")[1]["staff"])
         self.assertEqual(owner.post("/api/me/unlock", {"on": True})[0], 403)                 # clients have no switch
-        # switch off: they see what any client sees (locked) and cannot open another company's selection
-        self.assertEqual(st.get("/api/selection?s=" + tok)[0], 401)
+        # switch off: HelloVoice staff open any selection (owner, 2026-10-25), and creator analysis; an outsider opens neither
+        out = self.signup("nobody@third-staff.com")[0]
+        self.assertEqual((st.get("/api/selection?s=" + tok)[0], out.get("/api/selection?s=" + tok)[0]), (200, 401))
+        self.assertEqual(st.get("/api/creator?c=HV-MI-001")[1]["gate"]["state"], "unlocked")
+        self.assertNotEqual(out.get("/api/creator?c=HV-MI-001")[1]["gate"]["state"], "unlocked")
         # switch on: only locked data opens; the account is still theirs
         s, b, r = st.post("/api/me/unlock", {"on": True})
         self.assertEqual((s, b["on"]), (200, True))
@@ -252,13 +253,14 @@ class Fixes3Account(unittest.TestCase):
     def test_05_brief_delete_clears_the_selection_objective(self):
         c, _ = self.signup("dana@brief-del.com")
         token = self.sel(c, "Scored by a brief", ["HV-MI-001", "HV-MI-002"])
-        db.set_scores_published(token)                                      # published by HelloVoice (gate, 2026-10-15)
         s, att, _ = c.post("/api/brief/attach", {"token": token, "answers": ANSWERS})
         self.assertTrue(att.get("ok"), att)
         b = c.get("/api/selection?s=" + token)[1]
         self.assertNotIn("needs_objective", b)
-        self.assertEqual(b["scores"], {})                            # the client never gets a score
-        self.assertTrue(self.admin().get("/api/selection?s=" + token)[1]["scores"])   # scores are HelloVoice admins' alone (owner, 2026-10-20, item 174)
+        self.assertEqual(b["scores"], {})                            # not before HelloVoice publishes them
+        db.set_scores_published(token)
+        self.assertTrue(c.get("/api/selection?s=" + token)[1]["scores"])   # then the client sees them (owner, 2026-10-25)
+        self.assertTrue(self.admin().get("/api/selection?s=" + token)[1]["scores"])
         briefs = self.account(c)["briefs"]
         self.assertEqual(briefs[0]["id"], att["brief_id"])
         self.assertTrue(briefs[0]["can_delete"])
@@ -311,10 +313,10 @@ class Fixes3Account(unittest.TestCase):
         c, _ = self.signup("lina@brief-own.com")
         token = self.sel(c, "Lina's", ["HV-MI-001"])
         s, att, _ = c.post("/api/brief/attach", {"token": token, "answers": ANSWERS})
-        # a colleague sees the selection but the brief is Lina's
+        # a colleague does not learn that the brief exists (same domain is not shared, 2026-10-18)
         col, _ = self.signup("huda@brief-own.com")
         s, r, _ = col.post("/api/brief/delete", {"id": att["brief_id"]})
-        self.assertEqual((s, r.get("reason")), (403, "not_yours"))
+        self.assertEqual(s, 404, r)
         # another company: not found
         out, _ = self.signup("z@other-brief.com")
         s, r, _ = out.post("/api/brief/delete", {"id": att["brief_id"]})

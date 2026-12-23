@@ -42,16 +42,37 @@ class ZeroPrice(unittest.TestCase):
     def setUp(self):
         guard.limiter._hits.clear()
 
+    def test_every_new_selection_starts_at_zero(self):
+        """Owner, 2026-10-18: a new selection is held at zero until prices are typed by hand in the admin.
+        Hard rule, 2026-11-16: with the setting on "all", hand prices are ignored too."""
+        c, _ = self.signup("new-zero@glowderma.com")
+        tok = self.selection(c, "Fresh", ["HV-MI-001"])
+        sid = db.selection(token=tok)["id"]
+        self.assertEqual(c.get("/api/selection?s=" + tok)[1]["prices"], {"HV-MI-001": [0, 0]})
+        db.unzero_selection(sid)
+        db.save_selection(sid, "Fresh", ["HV-MI-001"], {"HV-MI-001": [900, 900]}, 900, 900)
+        self.assertEqual(c.get("/api/selection?s=" + tok)[1]["prices"], {"HV-MI-001": [900, 900]})
+        before = db.setting("selections_zero_price")
+        db.set_setting("selections_zero_price", "all")
+        try:
+            db.unzero_selection(sid)
+            self.assertEqual(db.setting("selections_zero_price"), "all")
+            self.assertEqual(c.get("/api/selection?s=" + tok)[1]["prices"], {"HV-MI-001": [0, 0]})
+        finally:
+            db.set_setting("selections_zero_price", before)
+
     def test_zero_and_stays_zero(self):
         c, _ = self.signup("zero@glowderma.com")
         a = self.selection(c, "Free", ["HV-MI-001"])
         b = self.selection(c, "Paid", ["HV-MI-001"])
         sa = db.selection(token=a)
+        sb = db.selection(token=b)
         db.set_setting("selections_zero_price", [sa["id"]])
+        db.save_selection(sb["id"], sb["name"], ["HV-MI-001"], {"HV-MI-001": [900, 900]}, 900, 900, platform=sb["platform"])
         s, pa, _ = c.get("/api/selection?s=" + a)
         s, pb, _ = c.get("/api/selection?s=" + b)
         self.assertEqual(pa["prices"], {"HV-MI-001": [0, 0]})
-        self.assertNotEqual(pb["prices"].get("HV-MI-001"), [0, 0])
+        self.assertEqual(pb["prices"], {"HV-MI-001": [900, 900]})
         # a creator added later is stored at zero too
         db.save_selection(sa["id"], sa["name"], ["HV-MI-001", "HV-MI-002"], {"HV-MI-002": [900, 900]}, 5000, 6000,
                           platform=sa["platform"])

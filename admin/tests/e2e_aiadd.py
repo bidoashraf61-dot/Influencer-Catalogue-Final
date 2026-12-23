@@ -49,7 +49,9 @@ class AiAdd(unittest.TestCase):
         # Creators need posts on file to be scored (score v5); the e2e seed has none.
         full = {"followers": 42000, "er": 4.6, "avg_views": 9100, "sample_posts": 20, "median_views": 8200, "median_er_on_views": 3.4,
                 "audience": {"countries": [{"code": "SA", "pct": 52}], "gender": {"female": 72, "male": 28}}}
-        for i, code in enumerate(("HV-MI-001", "HV-MI-002", "HV-MD-004", "HV-MI-005")):
+        base.add_creators([("HV-MI-%d" % n, "Skin %d" % n, "skin%d" % n, "Instagram", 40000 + n, "Jeddah", "Saudi Arabia", "Micro", "Skincare")
+                           for n in (101, 102, 103)])              # what a Saudi skincare brief may pick from
+        for i, code in enumerate(("HV-MI-001", "HV-MI-002", "HV-MD-004", "HV-MI-005", "HV-MI-101", "HV-MI-102", "HV-MI-103")):
             db.save_analysis(code, dict(full, er=4.6 - i * 0.5), platform="Instagram")
         cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
@@ -92,8 +94,7 @@ class AiAdd(unittest.TestCase):
         s, r, _ = c.post("/api/selection/ai-add/find", {"token": tok, "answers": ans, "n": 3})
         self.assertEqual(s, 200, r)
         codes = [p["code"] for p in r["picks"]]
-        self.assertTrue(codes)
-        self.assertLessEqual(len(codes), 3)
+        self.assertEqual(sorted(codes), ["HV-MI-101", "HV-MI-102", "HV-MI-103"])
         self.assertNotIn("HV-MI-001", codes)                                # already in the selection
         self.assertTrue(all(p["chips"] for p in r["picks"]))
         self.assertTrue(all(p["creator"]["name"] for p in r["picks"]))
@@ -143,6 +144,7 @@ class AiAdd(unittest.TestCase):
         b = self.make(c, ["HV-MI-002"])
         s, r, _ = c.post("/api/selection/ai-add/find", {"token": a, "answers": BRIEF, "n": 2})
         s, x, _ = c.post("/api/selection/ai-add/add", {"token": b, "run": r["run"], "codes": [p["code"] for p in r["picks"]]})
+        self.assertTrue(r["picks"])
         self.assertEqual((s, x["reason"]), (404, "gone"))
         self.assertEqual(json.loads(db.selection(token=b)["codes"]), ["HV-MI-002"])
 

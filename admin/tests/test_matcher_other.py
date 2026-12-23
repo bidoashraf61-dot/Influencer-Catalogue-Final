@@ -100,7 +100,8 @@ class Goals(unittest.TestCase):
         doc = {"followers": 120000, "er": 4.0, "avg_views": 30000, "basic": True}
         for plat in ("Snapchat", "TikTok", "Instagram"):
             r = matcher.fit.score_core(dict(doc), plat, objective="Traffic")
-            self.assertTrue({p["key"] for p in r["parts"]} <= {"engagement", "views", "consistency", "interest"}, plat)
+            self.assertTrue({p["key"] for p in r["parts"]} <= {"engagement", "view_rate"}, plat)     # scoring v5
+            self.assertNotIn("link", [p["key"] for p in r["parts"]])
         self.assertFalse(hasattr(matcher.fit, "LINK_ROUTE"))
 
     def test_other_beside_listed_goals_is_kept(self):

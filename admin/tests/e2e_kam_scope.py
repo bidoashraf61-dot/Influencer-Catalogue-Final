@@ -110,10 +110,6 @@ class KamScope(unittest.TestCase):
         for path, mine, other in (
                 ("/selections", "Polyco Ramadan glow", "Rival secret launch"),
                 ("/campaigns", "Polyco wave one", "Rival wave one"),
-                ("/clients", "lead@polyco.com", "buyer@rivalco.com"),
-                ("/requests", "lead@polyco.com", "buyer@rivalco.com"),
-                ("/portal", "lead@polyco.com", "buyer@rivalco.com"),
-                ("/codes", "lead@polyco.com", "buyer@rivalco.com"),
                 ("/", "lead@polyco.com", "buyer@rivalco.com")):
             s, body, _ = k.get(path)
             self.assertEqual(s, 200, path)
@@ -121,9 +117,12 @@ class KamScope(unittest.TestCase):
             self.assertNotIn(other, body, path)
         s, body, _ = k.get("/selections")
         self.assertIn("Legacy summer sun", body)                             # named on the account
-        s, body, _ = k.get("/analysis")
-        self.assertEqual(s, 200)
-        self.assertNotIn("Rival secret launch", body)
+        # company-wide pages are not an account manager's at all (owner, 2026-10-18): she has My clients instead
+        for path in ("/clients", "/requests", "/portal", "/codes", "/analysis", "/roster", "/evidence", "/licences", "/calculator"):
+            s, body, _ = k.get(path)
+            self.assertEqual(s, 403, path)
+            for name in ("buyer@rivalco.com", "Rival secret launch"):
+                self.assertNotIn(name, body, path)
         s, b, _ = k.get("/api/search?q=wave")
         self.assertEqual([x["label"] for x in b["campaigns"]], ["Polyco wave one"])
         s, b, _ = k.get("/api/search?q=rival")
@@ -171,15 +170,16 @@ class KamScope(unittest.TestCase):
     def test_04_full_rights_inside_scope(self):
         k = self.kam
         for path in ("/selections/edit?id=%d" % self.s_mine, "/campaigns/edit?id=%d" % self.k_mine,
-                     "/campaigns/report?id=%d" % self.k_mine, "/portal/user?id=%d" % self.mine["id"],
-                     "/analysis/json?c=HV-MI-001", "/portal/quote?sel=%d" % self.s_mine):
+                     "/campaigns/report?id=%d" % self.k_mine, "/analysis/json?c=HV-MI-001"):
             self.assertEqual(k.get(path)[0], 200, path)
-        s, _, r = k.req("POST", "/requests/handled", form={"id": self.r_mine, "handled": "1"})
-        self.assertNotEqual(s, 403)
-        s, _, r = k.req("POST", "/portal/user/save", form={"id": self.mine["id"], "name": "Lead Person", "kam": OTHER})
-        self.assertEqual(s, 303)
-        u = portal.user_by_id(self.mine["id"])
-        self.assertEqual((u["name"], u["kam"]), ("Lead Person", KAM))      # a KAM cannot hand a client away
+        # the client's account and requests are the admins' (owner, 2026-10-18), even for her own client
+        before = tuple(portal.user_by_id(self.mine["id"]))
+        for path in ("/portal/user?id=%d" % self.mine["id"], "/portal/quote?sel=%d" % self.s_mine):
+            self.assertEqual(k.get(path)[0], 403, path)
+        for path, form in (("/requests/handled", {"id": self.r_mine, "handled": "1"}),
+                           ("/portal/user/save", {"id": self.mine["id"], "name": "Lead Person", "kam": OTHER})):
+            self.assertEqual(k.req("POST", path, form=form)[0], 403, path)
+        self.assertEqual(tuple(portal.user_by_id(self.mine["id"])), before)      # a KAM cannot hand a client away
         s, _, r = k.req("POST", "/selections/new", form={"mode": "scratch", "name": "Polyco Eid", "code_id": self.mine["code_id"]})
         self.assertEqual(s, 303)
         self.assertTrue(any(x["name"] == "Polyco Eid" for x in db.list_selections()))
@@ -199,7 +199,8 @@ class KamScope(unittest.TestCase):
     def test_06_portal_kam_opens_her_clients_only(self):
         c = self.kam_portal()                                                # her own portal account
         s, me, _ = c.get("/api/me")
-        self.assertTrue(me["staff"] and me["kam"])
+        self.assertTrue(me["kam"])
+        self.assertFalse(me["staff"])                                        # an account manager, not staff with full access (2026-10-18)
         s, b, _ = c.get("/api/selection?s=" + self.tok(self.s_mine))
         self.assertTrue(b.get("ok"), b)
         self.assertEqual(b["role"], "admin")
@@ -207,10 +208,8 @@ class KamScope(unittest.TestCase):
         self.assertFalse(b.get("ok"))
         self.assertEqual(c.get("/api/campaign?t=" + db.campaign(self.k_mine)["token"])[0], 200)
         self.assertIn(c.get("/api/campaign?t=" + db.campaign(self.k_other)["token"])[0], (401, 404))
-        # "Show locked data" reaches her clients' creators only, never everything
-        c.post("/api/me/unlock", {"on": True})
-        s, me, _ = c.get("/api/me")
-        self.assertTrue(me["unlock"])
+        # analyses open for the creators in her clients' selections only (owner, 2026-12-08), never everything
+        self.assertEqual(c.post("/api/me/unlock", {"on": True})[0], 403)      # no such switch for an account manager
         s, b, _ = c.get("/api/creator?c=HV-MI-001")
         self.assertEqual(b["gate"]["state"], "unlocked")
         s, b, _ = c.get("/api/creator?c=HV-MD-004")
@@ -325,6 +324,8 @@ class KamScope(unittest.TestCase):
         self.assertEqual(self.member(OTHER, "kam")[1] in (303, 200), True)
         # she invites the client's email to the item
         s, _, _ = k.req("POST", "/selections/invite", form={"id": self.s_other, "do": "add", "email": "boss@rivalco.com"})
+        self.assertEqual(__import__("access").people(db.selection(self.s_other)), [])       # no account with that email yet: Add says so
+        s, _, _ = k.req("POST", "/selections/invite", form={"id": self.s_other, "do": "invite", "email": "boss@rivalco.com"})
         self.assertEqual(s, 303)
         self.assertEqual([p["email"] for p in __import__("access").people(db.selection(self.s_other))], ["boss@rivalco.com"])
         s, _, _ = k.req("POST", "/campaigns/invite", form={"id": self.k_other, "do": "add", "email": "second@rivalco.com"})

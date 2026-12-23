@@ -135,8 +135,11 @@ class Fixes3Gating(unittest.TestCase):
     def test_02_selection_scores_keep_number_and_stamp_only(self):
         c, _ = self.signup("score@lockco2.com")
         tok = self.selection(c, "Scores", ["HV-MI-001", "HV-MD-004"])
-        db.set_scores_published(tok)                                      # published by HelloVoice (gate, 2026-10-15)
-        self.assertEqual(c.get("/api/selection?s=" + tok)[1]["scores"], {})   # a client never gets scores (owner, 2026-10-20)
+        self.assertEqual(c.get("/api/selection?s=" + tok)[1]["scores"], {})   # nothing before HelloVoice publishes
+        db.set_scores_published(tok)
+        pub = c.get("/api/selection?s=" + tok)[1]                          # then the client sees them (owner, 2026-10-25)
+        self.assertTrue(pub["scores"])
+        self.clean(pub, "/api/selection after publishing")                 # ... without the locked evidence
         self.assertEqual(c.get("/api/selection?s=" + tok)[1]["scores_gate"]["team"], False)
         # the voice/chat view of the selection: no locked evidence
         v = c.get("/api/voice/selection?s=" + tok)[1]

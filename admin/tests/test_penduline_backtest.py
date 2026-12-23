@@ -17,6 +17,8 @@ import fit  # noqa: E402
 import plans  # noqa: E402
 import roi  # noqa: E402
 
+fit.score_engine = lambda: "v4"           # a dated comparison of the old model with v4
+
 POSTS = json.loads((Path(__file__).resolve().parent / "fixtures" / "penduline_campaign01.json").read_text())
 ACTUAL = sum(p["views"] for p in POSTS)
 

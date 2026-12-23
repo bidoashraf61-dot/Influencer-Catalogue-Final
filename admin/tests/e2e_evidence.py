@@ -257,11 +257,14 @@ class Evidence(unittest.TestCase):
         self.assertEqual(comp["top"][0]["handle"], "khalid")
         self.assertEqual(comp["top"][0]["code"], "HV-MD-003")
 
-    def test_5_kam_scope(self):
+    def test_5_kam_has_no_evidence_page(self):
+        """Owner, 2026-10-18: competitor evidence is for owners and admins; no account manager opens it, her own client's included."""
         pid = self.pack_id()
         mine, _, _ = self.member(KAM, "kam")
         other, _, _ = self.member(OTHER, "kam")
-        self.assertEqual(mine.get("/evidence/view?id=%d" % pid)[0], 200)
+        self.assertEqual(self.admin().get("/evidence/view?id=%d" % pid)[0], 200)
+        self.assertEqual(mine.get("/evidence/view?id=%d" % pid)[0], 403)
+        self.assertNotIn("Polyco competitors", mine.get("/evidence")[1])
         self.assertEqual(other.get("/evidence/view?id=%d" % pid)[0], 403)
         self.assertNotIn("Polyco competitors", other.get("/evidence")[1])
         self.assertEqual(other.req("POST", "/evidence/add", form={"id": str(pid), "codes": "HV-MI-002"})[0], 403)
@@ -296,7 +299,7 @@ class Evidence(unittest.TestCase):
         s, _, r = a.req("POST", "/evidence/roster", form={"id": str(pid)})   # nothing left: adds none twice
         self.assertEqual(len(evidence.roster_codes(pid)), 2)
         # The Apify target picks up exactly the marked creators, hidden or not (no run is started here).
-        job = {"platform": "TikTok", "source": "evidence:%d" % pid, "max_handles": 100}
+        job = {"kind": "profiles", "platform": "TikTok", "source": "evidence:%d" % pid, "max_handles": 100}
         self.assertEqual(apify.build_handles(job), [(code, "newface")])
         job["source"] = "all"
         self.assertNotIn(code, [c for c, _ in apify.build_handles(job)])  # hidden: not in ordinary jobs
@@ -357,7 +360,7 @@ class Evidence(unittest.TestCase):
         self.assertEqual((live / "HV-MI-001.jpg").read_bytes(), hd)          # photo upgraded
         self.assertEqual((after["followers"], after["tier"]), (before["followers"], before["tier"]))   # numbers kept
         self.assertNotIn("HV-MI-001", evidence.gap_codes(pid, live))         # gap closed (has analysis + HD photo now)
-        job = {"platform": "Instagram", "source": "evidence-gaps:%d" % pid, "max_handles": 100}
+        job = {"kind": "profiles", "platform": "Instagram", "source": "evidence-gaps:%d" % pid, "max_handles": 100}
         self.assertNotIn("HV-MI-001", [c for c, _ in apify.build_handles(job)])
         shutil.rmtree(live, ignore_errors=True)
 
@@ -381,7 +384,7 @@ class Evidence(unittest.TestCase):
             self.assertEqual(b["scores"], {}, b.get("scores"))                    # client: nothing
             self.assertFalse(b.get("scores_pending"))                              # and no "coming soon" (owner, 2026-10-20)
             self.assertFalse(any(v.get("fit") for v in (b.get("verdicts") or {}).values()))   # no fit badge either
-            self.assertEqual(b["scores_gate"], {"applies": True, "published": False, "team": False, "analysis": False})
+            self.assertEqual(b["scores_gate"], {"applies": True, "published": False, "team": False, "analysis": False, "can_publish": False})
             a = self.admin()
             b = a.get("/api/selection?s=" + self.token)[1]
             self.assertIn("HV-MI-005", b["scores"])                                # HelloVoice: always
@@ -390,7 +393,7 @@ class Evidence(unittest.TestCase):
             s, j, _ = a.post("/api/selection/scores", {"token": self.token, "publish": True})
             self.assertEqual((s, j.get("published")), (200, True), j)
             b = self.client.get("/api/selection?s=" + self.token)[1]
-            self.assertEqual(b["scores"], {})                                      # published or not: never for a client (owner, 2026-10-20)
+            self.assertIn("HV-MI-005", b["scores"])                                # published: the client sees them (owner, 2026-10-25)
             self.assertFalse(b.get("scores_pending"))
             # Profile analysis gate: locked for the client until pushed on this selection, then open.
             import gating

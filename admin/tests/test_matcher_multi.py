@@ -25,7 +25,8 @@ class Multi(unittest.TestCase):
         by = {q["id"]: q for q in matcher.public_questions()}
         for qid in ("goal", "market", "gender", "age"):
             self.assertTrue(by[qid].get("multi_ok"), qid)
-        self.assertNotIn("budget", by)          # removed from the brief on 2026-10-13
+        self.assertEqual(by["budget"]["type"], "one")      # asked again since 2026-10-18, one answer only
+        self.assertFalse(by["budget"].get("multi_ok"))
         for qid in ("count", "timing"):
             self.assertFalse(by[qid].get("multi_ok"), qid)
             self.assertEqual(by[qid]["type"], "one", qid)

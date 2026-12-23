@@ -231,8 +231,10 @@ class Board(unittest.TestCase):
         self.assertEqual((s, b["my_pin"]), (200, True))
         first = self.lead.get("/api/board")[1]["campaigns"][0]
         self.assertEqual((first["name"], first["my_pin"]), ("Poly done", True))
-        mate = self.mate.get("/api/board")[1]["campaigns"]
-        self.assertFalse(next(c for c in mate if c["name"] == "Poly done")["my_pin"])
+        boss = self.boss.get("/api/board")[1]["campaigns"]
+        self.assertFalse(next(c for c in boss if c["name"] == "Poly done")["my_pin"])
+        # a colleague who was not invited has no board card at all (2026-10-18)
+        self.assertNotIn("Poly done", [c["name"] for c in self.mate.get("/api/board")[1]["campaigns"]])
         self.lead.post("/api/board/pin", {"t": tok, "on": False})
         self.assertFalse(next(c for c in self.lead.get("/api/board")[1]["campaigns"] if c["name"] == "Poly done")["my_pin"])
         self.assertEqual(self.rival.post("/api/board/pin", {"t": tok, "on": True})[0], 404)
@@ -272,9 +274,7 @@ class Board(unittest.TestCase):
         rows = [k for p in d["people"] for k in p["campaigns"]]
         self.assertTrue(rows)
         self.assertTrue(all(r["stage"]["key"] in board.STAGES and r["can_stage"] for r in rows))
-        s, d, _ = self.kam.get("/api/hub/company?k=polyco.com")
-        rows = [k for p in d["people"] for k in p["campaigns"]]
-        self.assertTrue(rows and not any(r["can_stage"] for r in rows))
+        self.assertEqual(self.kam.get("/api/hub/company?k=polyco.com")[0], 403)      # a KAM has My clients, not the company page
         s, d, _ = self.boss.get("/api/hub/campaigns")
         self.assertTrue(all("stage" in r for r in d["items"]))
 
@@ -320,8 +320,9 @@ class Board(unittest.TestCase):
         s, b, _ = self.lead.get("/api/account")
         row = next(x for x in b["selections"] if x["token"] == tok)
         self.assertEqual((row["stage"], sorted(row["moves"])), ("shortlisting", ["approved", "draft", "review"]), row)
-        # the owner's team drags it; a rival client and a stranger cannot
-        s, b, _ = self.mate.post("/api/board/selection-stage", {"s": tok, "to": "review"})
+        # its owner drags it; an uninvited colleague, a rival client and a stranger cannot (2026-10-18)
+        self.assertEqual(self.mate.post("/api/board/selection-stage", {"s": tok, "to": "review"})[0], 403)
+        s, b, _ = self.lead.post("/api/board/selection-stage", {"s": tok, "to": "review"})
         self.assertEqual((s, b.get("stage")), (200, "review"), b)
         self.assertEqual(db.selection(self.s_more)["stage"], "review")
         self.assertEqual(self.rival.post("/api/board/selection-stage", {"s": tok, "to": "draft"})[0], 403)
@@ -493,7 +494,7 @@ class Board(unittest.TestCase):
         self.assertEqual(base.Client(self.base).get("/api/board/activity?t=" + tok)[0], 401)
         stok = db.selection(self.s_more)["token"]
         self.lead.post("/api/board/selection-stage", {"s": stok, "to": "review"})
-        for who, want in ((self.lead, 200), (self.mate, 200), (self.kam, 200), (self.boss, 200), (self.rival, 404)):
+        for who, want in ((self.lead, 200), (self.mate, 404), (self.kam, 200), (self.boss, 200), (self.rival, 404)):
             s, b, _ = who.get("/api/board/activity?s=" + stok)
             self.assertEqual(s, want, ([n for n in ("lead","mate","kam","boss","rival") if getattr(self, n) is who], b))
         self.assertIn("Second wave", self.lead.get("/api/board/activity?s=" + stok)[1]["items"][0]["what"])

@@ -31,8 +31,10 @@ class CampaignBrief(tb.Board):
         self.assertEqual(s, 200, b)
         ids = [q["id"] for g in b["questions"] for q in g["items"]]
         for qid in ("goal", "platforms", "market", "category", "mix", "creator_size", "count", "deliverable", "timing",
-                    "gender", "age", "creator_type", "product", "claim", "licence", "content_lang", "collab", "tone"):
+                    "gender", "age", "creator_type", "product", "claim", "licence", "content_lang"):
             self.assertIn(qid, ids)
+        for qid in ("collab", "tone"):                           # retired with item 282 (2026-10-29)
+            self.assertNotIn(qid, ids)
         self.assertNotIn("budget", ids)                          # the card never talks prices
         self.assertTrue(all(q["options"] for g in b["questions"] for q in g["items"] if q["type"] != "text"))
         self.assertIn("count", b["suggest"])
@@ -73,7 +75,7 @@ class CampaignBrief(tb.Board):
         self.assertEqual(db.campaign_targets(k), {"views": 50000, "posts": 4})
         st = json.loads(k["brief"])
         self.assertEqual(st["typed"], ["views"])
-        self.assertEqual(st["answers"]["tone"], ["educational"])
+        self.assertNotIn("tone", st["answers"])                  # a retired question's answer is dropped (item 282)
         sel = db.selection(self.s_full)
         self.assertEqual(sel["objective"], "Awareness+Traffic")
         with db.connect() as conn:

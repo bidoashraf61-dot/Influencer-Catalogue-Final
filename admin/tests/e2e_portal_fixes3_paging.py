@@ -283,7 +283,7 @@ class Paging(unittest.TestCase):
         s, b, _ = self.c.get("/api/roster/facets")
         self.assertEqual(s, 200)
         f = b["facets"]
-        self.assertEqual(set(f), {"tier", "platform", "place", "interest"})
+        self.assertEqual(set(f), {"tier", "platform", "place", "interest", "industry", "sub"})
         for k, vs in f.items():
             self.assertTrue(all(isinstance(v, str) for v in vs), k)
         self.assertEqual(f["tier"][0], "Mid-Tier" if sum(1 for r in self.active() if r["tier"] == "Mid-Tier")

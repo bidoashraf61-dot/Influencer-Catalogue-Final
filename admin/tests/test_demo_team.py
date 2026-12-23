@@ -12,7 +12,8 @@ import db, portal  # noqa: E402
 
 class DemoTeam(unittest.TestCase):
     def test_every_blueholding_account(self):
-        db.init(); portal.init()
+        import workspace
+        db.init(); portal.init(); workspace.init()
         now = db.now()
         with db.connect() as conn:
             def user(email, cid, status="active"):
@@ -24,8 +25,11 @@ class DemoTeam(unittest.TestCase):
             user("buyer@otherco.com", 903)
         sid = db.save_selection(None, "SAMPLE", ["HV-MI-001"], {}, None, None, code_id=901)
         db.set_setting("sample_selections", [sid])
-        self.assertIn(901, portal.team_codes(902))
-        self.assertNotIn(901, portal.team_codes(903))
+        # the sample opens for every BlueHolding account; it no longer makes them one team (owner, 2026-10-18)
+        sel = db.selection(sid)
+        self.assertTrue(portal.opens(902, sel))
+        self.assertFalse(portal.opens(903, sel))
+        self.assertEqual(portal.team_codes(902), {902})
 
 
 if __name__ == "__main__":

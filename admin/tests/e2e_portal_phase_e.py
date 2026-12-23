@@ -330,6 +330,11 @@ class PhaseE(unittest.TestCase):
         db.set_planned(k, {"HV-MI-001": 2, "HV-MI-002": 2, "HV-MD-003": 2})
         for i, (code, v, l) in enumerate([("HV-MI-001", 30000, 2100), ("HV-MI-001", 28000, 1900), ("HV-MI-002", 9000, 120)]):
             db.add_content(k, {"url": "https://x/p/w%d" % i, "code": code, "platform": "Instagram", "kind": "reel", "views": v, "likes": l})
+        import tracking
+        weekly.tick()
+        self.assertFalse([x for x in c.get("/api/notifications")[1]["items"] if x["kind"] == "camp_weekly"])   # manual-only by default (2026-12-06)
+        tracking.set_auto(True)
+        self.addCleanup(tracking.set_auto, False)
         weekly.tick()
         weekly.tick()
         s, n, _ = c.get("/api/notifications")

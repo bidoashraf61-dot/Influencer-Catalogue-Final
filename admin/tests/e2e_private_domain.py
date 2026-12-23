@@ -42,20 +42,23 @@ class PrivateDomain(unittest.TestCase):
     def setUp(self):
         guard.limiter._hits.clear()
 
-    def test_listed_domain_keeps_selections_to_the_owner(self):
+    def test_a_selection_stays_with_its_owner_whatever_the_domain_list_says(self):
+        """Owner, 2026-10-18: the same email domain never shares anything; only an invite does. The old per-domain
+        switch (team_sharing_off_domains) can therefore neither open nor close a selection."""
         owner, _ = self.signup("owner@pharmaco.com")
         mate, _ = self.signup("mate@pharmaco.com")
         other, _ = self.signup("other@elsewhere.com")
         tok = self.selection(owner, "Private", ["HV-MI-001"])
-        s, b, _ = mate.get("/api/selection?s=" + tok)
-        self.assertTrue(b.get("ok"))                                    # team sharing on by default
-        db.set_setting("team_sharing_off_domains", ["PharmaCo.com"])
-        for c, ok in ((owner, True), (mate, False), (other, False)):
-            s, b, _ = c.get("/api/selection?s=" + tok)
-            self.assertEqual(bool(b.get("ok")), ok)
-        db.set_setting("team_sharing_off_domains", [])
-        s, b, _ = mate.get("/api/selection?s=" + tok)
-        self.assertTrue(b.get("ok"))
+        for off in ([], ["PharmaCo.com"], []):
+            db.set_setting("team_sharing_off_domains", off)
+            for c, ok in ((owner, True), (mate, False), (other, False)):
+                s, b, _ = c.get("/api/selection?s=" + tok)
+                self.assertEqual(bool(b.get("ok")), ok, off)
+        # invited by name: the colleague gets in, the other company still does not
+        import access
+        access.invite(db.selection(token=tok), "mate@pharmaco.com", "test")
+        self.assertTrue(mate.get("/api/selection?s=" + tok)[1].get("ok"))
+        self.assertFalse(other.get("/api/selection?s=" + tok)[1].get("ok"))
 
 
 if __name__ == "__main__":
