@@ -1889,6 +1889,7 @@ body.sel-scores-off .cat-card .cat-score, body.sel-scores-off .cat-card .cat-pla
 }
 .hv-maw::before { content: "Mawthooq"; }
 .hv-maw[data-no]::before { content: "Mawthooq " attr(data-no); }
-.pp-name .hv-maw { font-size: 22px; padding: 8px 12px 6px; border-radius: 8px; }
+/* under the big name: its own snug row, not a line as tall as the heading */
+.pp-name .hv-maw { display: block; width: fit-content; margin: 10px 0 2px; font-size: 22px; padding: 8px 12px 6px; border-radius: 8px; }
 /* the card's photo already carries the stamp */
 .cat-card:has(.lic-stamps) .cat-card__name .hv-maw { display: none; }
