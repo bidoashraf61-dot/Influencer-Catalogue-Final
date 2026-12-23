@@ -240,9 +240,11 @@ class Fixes8(unittest.TestCase):
         got = assistant.t_explain_score({"code_id": cid}, "HV-MI-001")
         self.assertIsNotNone(got["score"])
         eng = next(p for p in got["parts"] if p["part"] == "Engagement")
-        self.assertIsNone(eng["compared_with"])                 # v5 grades against published ranges, not against peers
-        self.assertTrue(0 <= eng["percentile"] <= 100)
-        self.assertTrue(eng["reading"])
+        self.assertTrue(0 <= eng["part_score"] <= 100)
+        self.assertNotIn("percentile", eng)                     # v5 grades against benchmark ranges, not against peers
+        self.assertIn("4.1%", eng["reading"])
+        self.assertIn("range", eng["reading"])
+        self.assertNotIn("weight", eng["reading"])
         self.assertEqual(sum(p["counts_for_pct"] for p in got["parts"]) in range(98, 103), True)
         self.assertIn(got["confidence"]["level"], ("low", "medium", "high"))
         self.assertIsInstance(got["missing"], list)
@@ -254,15 +256,12 @@ class Fixes8(unittest.TestCase):
         self.assertIsNone(none["score"])
         self.assertTrue(none["missing"])
 
-    @unittest.expectedFailure
-    def test_10b_known_fault_explain_describes_the_score_in_use(self):
-        """KNOWN FAULT since scoring v4/v5 (2026-10-13): assistant.PART_NAME still has the v2 part names, so the view rate
-        is dropped, reported as missing, and the confidence line claims a comparison with similar creators that was not
-        made. Hidden while scores are paused. When this passes, remove the decorator."""
+    def test_10b_explain_describes_the_score_in_use(self):
+        """The assistant kept the v2 part names until 2026-12-23: view rate dropped, and reported as missing."""
         got = assistant.t_explain_score({"code_id": db.admin_code_id()}, "HV-MI-001")
-        self.assertEqual(len(got["parts"]), 2)                                       # engagement and view rate
-        self.assertFalse(any("typical-views" in m for m in got["missing"]))
-        self.assertNotIn("compared with similar creators", got["confidence"]["because"])
+        self.assertEqual([p["part"] for p in got["parts"]], ["Engagement", "View rate"])
+        self.assertEqual(got["missing"], [])
+        self.assertNotIn("similar creators", json.dumps(dict(got, note="")))
 
     def test_11_explain_hides_locked_parts_for_a_client(self):
         db.set_setting("score_engine", "v4")                    # the engine that scores steadiness, a locked part
@@ -305,7 +304,7 @@ class Fixes8(unittest.TestCase):
                                          "parts": [{"key": "engagement", "label": "Engagement vs similar creators", "s": 0.8, "w": 1.0, "src": "peers", "n": 40}]}}}}
         got = assistant.t_explain_score(ctx, "HV-MI-001")
         self.assertEqual((got["score"], got["scored_for"], got["fit"]), (61, "Traffic", "Good fit"))
-        self.assertEqual(got["parts"][0]["percentile"], 80)
+        self.assertEqual(got["parts"][0]["part_score"], 80)
         self.assertEqual(got["confidence"]["level"], "high")
 
     # ------------------------------------------- #38 campaign report, walkthrough

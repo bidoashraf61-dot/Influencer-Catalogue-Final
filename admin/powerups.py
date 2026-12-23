@@ -424,20 +424,21 @@ def _langs(lst):
     return out
 
 
-def fit_for(c, p, platform=None):
+def fit_for(c, p, platform=None, met=()):
     """``{"score", "items": [{k, label, level}], "chips": [...]}`` for creator row ``c`` against
-    the power part ``p`` of a brief, or None when ``p`` is empty."""
+    the power part ``p`` of a brief, or None when ``p`` is empty. ``met`` names must-haves ("market",
+    "space") this creator already meets: they are left out of the match."""
     if not p:
         return None
     lst = _summaries(c["code"], platform)
     items = []        # (key, weight, match or None, label for the reason card, chip words or None)
 
-    if p.get("market"):
+    if p.get("market") and "market" not in met:
         v = _share(lst, "countries", p["market"])
         names = {"SA": "Saudi", "AE": "UAE", "EG": "Egyptian", "KW": "Kuwaiti", "QA": "Qatari"}
         items.append(("market", None if v is None else _percentile("countries", p["market"], v),
                       "Audience country", "%s audience" % names.get(p["market"][0], p["market"][0]) if len(p["market"]) == 1 else "Right countries"))
-    if p.get("space"):
+    if p.get("space") and "space" not in met:
         items.append(("space", _space_match(c, p["space"]), "Product space", None))
     gm = am = None
     if p.get("gender"):

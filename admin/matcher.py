@@ -552,8 +552,12 @@ def apply_rules(c, s, val, basis, target):
         s = watch(s, "Not tagged for %s" % ", ".join(cats))
     # The power-ups (item 172): 60% performance, 40% fit to what the client asked for. Only when
     # at least one power-up was answered; otherwise the score is the performance alone, as before.
+    # A must-have the creator meets (country, product space) is not scored a second time (items 280 and 282): on a
+    # shortlist everyone meets both. Someone added by hand who misses one still loses points for it.
     if target.get("power"):
-        f = powerups.fit_for(c, target["power"], s.get("platform"))
+        want_cc = fit.target_list(target.get("country")) or [fit.DEFAULT_TARGET["country"]]
+        met = {k for k, ok in (("market", _based_in(c, want_cc)), ("space", bool(cats) and _tagged(c, cats))) if ok}
+        f = powerups.fit_for(c, target["power"], s.get("platform"), met)
         if f is not None:
             new = powerups.blend(val, f["score"])
             if val:
@@ -692,8 +696,7 @@ def score_all(brief, exclude=(), only=None, strict=False):
         creators = [c for c in creators if _based_in(c, want_cc)]      # item 280: based there, nothing else
     # Item 282 (Bido, 2026-10-29): only platform, based-in country, product space and size remove creators. Every other
     # answer is a nice-to-have: it moves a creator up or down through the 60/40 blend and never removes anyone.
-    # Space and countries are already met, so they stay out of the match; the audience country is a small bonus below.
-    nice = {k: v for k, v in (target.get("power") or {}).items() if k not in ("space", "market")} if strict else None
+    # Space and countries are already met, so apply_rules leaves them out; the audience country is a small bonus below.
     single = wanted[0] if len(wanted) == 1 else None
     scored = score_codes([c["code"] for c in creators], objective, target, single, among=wanted)
     bands = db.tier_prices()
@@ -724,7 +727,7 @@ def score_all(brief, exclude=(), only=None, strict=False):
         # The brief's two requirements (country for numbers that are only public, the product
         # space for everyone). The selection page applies the same rules, so a creator's number
         # is the same on the shortlist card and on the selection built from it.
-        val, factor, s = apply_rules(c, s, val, basis, dict(target, power=nice) if strict else target)
+        val, factor, s = apply_rules(c, s, val, basis, target)
         rank_score *= factor
         # Healthcare professionals first for a healthcare brief: that is what a pharma client is buying.
         if any(x in ("health care", "health") for x in cats) and str(c["tier"] or "").upper().startswith("HCP"):

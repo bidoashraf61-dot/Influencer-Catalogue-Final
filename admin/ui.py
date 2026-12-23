@@ -93,11 +93,11 @@ CHILDREN = {
     "/team": [("/history", "History & undo", None)],
     "/reference": [("/reference/goal-formulas", "Goal formulas and benchmarks", None)],
 }
-STAFF_ONLY = {"/apis", "/reference", "/settings", "/app-alerts", "/tenants"}   # /tenants is owner-only, checked again in the router          # hidden from KAMs and viewers (the server refuses them anyway)
+STAFF_ONLY = {"/apis", "/reference", "/settings", "/app-alerts", "/portal-access", "/tenants"}   # /tenants is owner-only, checked again in the router          # hidden from KAMs and viewers (the server refuses them anyway)
 # Pages that read across every client: a key account manager (kam_scope) is refused them, so the
 # sidebar does not offer them either.
 KAM_HIDDEN = {"/analytics", "/history", "/roster", "/analysis", "/licences", "/clients", "/portal", "/codes", "/requests",
-              "/evidence", "/ai", "/calculator", "/tenants"}
+              "/evidence", "/ai", "/calculator", "/tenants", "/work", "/open-catalogue"}
 
 import threading as _threading
 _role = _threading.local()
@@ -114,6 +114,21 @@ def _staff():
 
 def _kam_hides(href):
     return getattr(_role, "value", "owner") == "kam" and href in KAM_HIDDEN
+
+
+def offers(href):
+    """May the signed-in person open this admin link? Lists of links (home tiles, quick search) offer only these; the
+    server refuses the rest anyway (team.can, kam_scope)."""
+    if _staff():
+        return True
+    path = href.split("#")[0]
+    if "tab=settings" in path:
+        return False
+    path = path.split("?")[0]
+    shut = STAFF_ONLY | (KAM_HIDDEN if getattr(_role, "value", "owner") == "kam" else set())
+    return not any(path == p or path.startswith(p + "/") for p in shut)
+
+
 PARENT = {c[0]: p for p, kids in CHILDREN.items() for c in kids}
 
 # Which sidebar item a page belongs under, so sub-pages keep it highlighted.
@@ -162,6 +177,8 @@ GUIDES = [
 def _guides_html(u):
     out = []
     for title, ic, steps in GUIDES:
+        if not all(offers(href) for _t, _b, href in steps):
+            continue                                     # a guide with a step this person cannot open is no use to them
         lis = "".join('<li><a href="%s"><b>%s</b><span>%s</span></a></li>' % (u(href), e(t), body)
                       for t, body, href in steps)
         out.append('<details class="guide-item"><summary>%s<span>%s</span></summary><ol>%s</ol></details>'
@@ -847,10 +864,11 @@ def shell(title, body, active, u, name, pulse, pulse_payload, pulse_js, user_ema
     open_parent = PARENT.get(a_href, a_href)
     staff = _staff()
     for gname, items in NAV:
+        # A section a KAM cannot open gives way to the pages under it that she can (Selections, Campaigns).
+        items = [i for top in items for i in ([top] if not _kam_hides(top[0]) else
+                                              [(k[0], k[1], top[2], k[2]) for k in CHILDREN.get(top[0], []) if offers(k[0])])]
         links = ""
         for href, label, ic, bk in items:
-            if _kam_hides(href):
-                continue
             kids = [k for k in CHILDREN.get(href, []) if (staff or k[0] not in STAFF_ONLY) and not _kam_hides(k[0])]
             in_family = open_parent == href
             if not staff and href in STAFF_ONLY:
@@ -868,14 +886,15 @@ def shell(title, body, active, u, name, pulse, pulse_payload, pulse_js, user_ema
             nav += '<div class="nav-group">%s%s</div>' % ('<div class="nav-title">%s</div>' % e(gname) if gname else "", links)
 
     bell_n = pulse.get("open", 0) + pulse.get("a_open", 0)
-    pages_js = json.dumps([{"href": u(h), "label": l, "hint": g or "Home", "kw": ""} for g, its in NAV for h, l, _i, _b in its if not _kam_hides(h)]
+    pages_js = json.dumps([{"href": u(h), "label": l, "hint": g or "Home", "kw": ""} for g, its in NAV for h, l, _i, _b in its if offers(h)]
                           + [{"href": u(c[0]), "label": c[1], "hint": "Go to", "kw": ""} for kids in CHILDREN.values() for c in kids
-                             if (staff or c[0] not in STAFF_ONLY) and not _kam_hides(c[0])]
-                          + [{"href": u("/selections"), "label": "New selection", "hint": "Create", "kw": "quote create add"},
-                             {"href": u("/campaigns"), "label": "New campaign", "hint": "Create", "kw": "start create add"},
-                             {"href": u("/roster"), "label": "Add a creator", "hint": "Create", "kw": "new influencer"},
-                             {"href": u("/analysis"), "label": "Import an analysis report", "hint": "Create", "kw": "pdf upload modash"},
-                             {"href": u("/roster") + "?tab=duplicates", "label": "Merge duplicate creators", "hint": "Fix", "kw": "dedupe"}])
+                             if offers(c[0])]
+                          + [{"href": u(h), "label": l, "hint": g, "kw": k} for h, l, g, k in (
+                              ("/selections", "New selection", "Create", "quote create add"),
+                              ("/campaigns", "New campaign", "Create", "start create add"),
+                              ("/roster", "Add a creator", "Create", "new influencer"),
+                              ("/analysis", "Import an analysis report", "Create", "pdf upload modash"),
+                              ("/roster?tab=duplicates", "Merge duplicate creators", "Fix", "dedupe")) if offers(h)])
     crumb = ('<nav class="crumbs" aria-label="Breadcrumb"><a href="%s">Control Centre</a>%s</nav>' % (
         u("/"), (' <i>/</i> <span>%s</span> <i>/</i> <b>%s</b>' % (e(group), e(a_label)) if group and a_label else
                  (' <i>/</i> <b>%s</b>' % e(a_label) if a_label and a_href != "/" else ""))))
@@ -908,10 +927,10 @@ def shell(title, body, active, u, name, pulse, pulse_payload, pulse_js, user_ema
         '<aside id="help" aria-label="Guides"><header><h2>How do I…?</h2><button class="iconbtn" id="help-close" type="button" aria-label="Close guides" style="border:0;background:transparent;cursor:pointer">'
         + icon("plus", 20, "x") + '</button></header><div class="body"><p class="muted" style="margin:8px 6px 4px">Step by step, for anything you do here. Every change can be undone from History.</p>'
         + _guides_html(u) + _SHORTCUTS_HTML + '</div></aside>'
-        + _VOICE_LAUNCHER +
+        + ((_VOICE_LAUNCHER +
         '<aside id="ai-panel" aria-label="AI copilot" data-src="' + u("/ai?embed=1") + '"><header><h2>AI copilot</h2>'
         '<span><a class="btn small ghost" href="' + u("/ai") + '">Full page</a> <button class="iconbtn" id="ai-close" type="button" aria-label="Close AI copilot">'
-        + icon("plus", 20, "x") + '</button></span></header></aside>'
+        + icon("plus", 20, "x") + '</button></span></header></aside>') if offers("/ai") else "") +
         "<div class='toast' id='req-toast' role='status' hidden></div><div class='toast' id='hv-toast' role='status' hidden></div>"
         "<dialog id='hv-ask' aria-labelledby='ask-t' aria-describedby='ask-b'><form method='dialog'><h2 id='ask-t'></h2><span class='ask-what' hidden></span><p id='ask-b'></p>"
         "<input id='ask-in' hidden aria-labelledby='ask-t'><div class='ask-actions'><button class='btn ghost' value='no' type='submit'>Cancel</button>"

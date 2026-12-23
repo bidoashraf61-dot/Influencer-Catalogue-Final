@@ -267,11 +267,8 @@ class Hub(unittest.TestCase):
         s, j, _ = self.boss.post("/api/hub/delete", {"kind": "campaign", "ref": camp3, "with_selection": False})
         self.assertEqual((s, db.campaign(camp3), db.selection(sel3) is not None), (200, None, True))
 
-    @unittest.expectedFailure
-    def test_08b_known_fault_the_brief_goes_with_its_package(self):
-        """KNOWN FAULT since 2026-10-29 (0d889db): db.delete_selection() unlinks the briefs, and hub.delete() /
-        hub._delete_selection() look for them only afterwards, so they find none. The brief stays in the client's list.
-        When this passes, remove the decorator."""
+    def test_08b_the_brief_goes_with_its_package(self):
+        """Broken 2026-10-29 to 2026-12-23: db.delete_selection() unlinks the briefs, so they are looked up first."""
         for kind in ("campaign", "selection"):
             sel = db.save_selection(None, "Faulty " + kind, ["HV-MI-001"], {}, None, None, code_id=self.lead["code_id"])
             with db.connect() as conn:
@@ -280,7 +277,9 @@ class Hub(unittest.TestCase):
             ref = db.create_campaign("Faulty", code_id=self.lead["code_id"], selection_id=sel) if kind == "campaign" else sel
             s, j, _ = self.boss.post("/api/hub/delete", {"kind": kind, "ref": ref, "with_selection": True})
             self.assertEqual(s, 200, j)
+            self.assertIn("1 brief", str(j))
             self.assertIsNotNone(portal.brief(bid)["deleted_at"], kind)
+            self.assertIsNone(portal.brief(bid)["selection_id"])            # ids are reused: never left pointing at one
 
     def test_09_team_kam_choice_team_move_and_roles(self):
         """Owner, 2026-10-18: any BlueHolding email can be chosen as KAM (it used to snap back to "no KAM"), a campaign can be

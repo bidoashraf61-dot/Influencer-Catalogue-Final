@@ -668,10 +668,7 @@ def delete(role, a, kind, ref, by="", with_selection=True):
         else:
             import portal
             with history.tracked("selection", sel["id"], "Deleted selection " + (sel["name"] or "") + " (with its campaign)"):
-                db.delete_selection(sel["id"])
-            with db.connect() as conn:
-                ids = [r[0] for r in conn.execute("SELECT id FROM briefs WHERE selection_id = ? AND deleted_at IS NULL", (sel["id"],))]
-            n = sum(1 for bid in ids if portal.delete_brief(bid, db.admin_code_id()))
+                n = portal.delete_selection_and_briefs(sel["id"], db.admin_code_id())
             tail = " with its selection" + ((" and %d brief%s" % (n, "" if n == 1 else "s")) if n else "")
     gone = _drop_empty_code(k["code_id"], by) if with_selection else None
     if gone:
@@ -693,10 +690,7 @@ def _delete_selection(role, ref, by=""):
     history.set_actor(by or "admin")
     code_id = sel["code_id"]
     with history.tracked("selection", sel["id"], "Deleted selection " + (sel["name"] or "")):
-        db.delete_selection(sel["id"])
-    with db.connect() as conn:
-        ids = [r[0] for r in conn.execute("SELECT id FROM briefs WHERE selection_id = ? AND deleted_at IS NULL", (sel["id"],))]
-    n = sum(1 for bid in ids if portal.delete_brief(bid, db.admin_code_id()))
+        n = portal.delete_selection_and_briefs(sel["id"], db.admin_code_id())
     gone = _drop_empty_code(code_id, by)
     return True, "Deleted “%s”%s%s. You can bring it back from History." % (
         sel["name"] or "the selection", (" and %d brief%s" % (n, "" if n == 1 else "s")) if n else "",

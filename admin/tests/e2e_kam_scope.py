@@ -105,6 +105,15 @@ class KamScope(unittest.TestCase):
         self.assertEqual(self.mine["kam"], KAM)                             # the domain set it at sign-up
 
     # ------------------------------------------------------------ every list --
+    def test_01b_every_link_on_her_home_opens(self):
+        """With clients, requests and campaigns on it: no link, quick-search entry or guide that refuses her (2026-12-23)."""
+        import re
+        home = self.kam.get("/")[1]
+        links = set(re.findall(r"""href=["'](/[^"'#]*)""", home)) | set(re.findall(r'"href": "(/[^"#]*)', home))
+        self.assertTrue({"/selections", "/campaigns"} <= links, links)
+        self.assertEqual([x for x in sorted(links) if not x.startswith(("/assets", "/static", "/logout")) and self.kam.get(x)[0] == 403], [])
+        self.assertNotIn('id="ai-toggle"', home)                               # no copilot button: the copilot refuses her
+
     def test_02_lists_are_hers_only(self):
         k = self.kam
         for path, mine, other in (
@@ -246,7 +255,7 @@ class KamScope(unittest.TestCase):
         self.assertEqual(poly["analyses"]["requested"], 1)
         self.assertIn(poly["analyses"]["items"][0]["state"], ("waiting", "late", "delivered"))
         self.assertIn("credits", poly)
-        self.assertIn("/portal/user?id=%d" % self.mine["id"], poly["admin"])
+        self.assertTrue(poly["admin"].endswith("/selections"), poly["admin"])   # the account page refuses her
         raw = json.dumps(b).lower()
         for word in ("cost", "margin", "price", "rival"):
             self.assertNotIn(word, raw)

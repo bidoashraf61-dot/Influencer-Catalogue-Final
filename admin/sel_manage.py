@@ -24,6 +24,7 @@ import time
 import board
 import db
 import history
+import portal
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS selection_meta (
@@ -258,7 +259,7 @@ def act(h, b):
         if _clean(b.get("confirm"), 200).lower() != _clean(name, 200).lower():
             return 400, {"ok": False, "message": "Type the selection's name exactly to delete it."}
         with history.tracked("selection", str(sid), "Deleted selection %s from the board" % name):
-            db.delete_selection(sid)
+            portal.delete_selection_and_briefs(sid, db.admin_code_id())
             with db.connect() as conn:
                 conn.execute("DELETE FROM selection_meta WHERE sel_id = ?", (sid,))
         return 200, {"ok": True, "deleted": True, "message": "%s deleted." % name}

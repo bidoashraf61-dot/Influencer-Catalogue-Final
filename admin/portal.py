@@ -745,6 +745,15 @@ def delete_brief(bid, by_code_id):
     return True
 
 
+def delete_selection_and_briefs(sid, by_code_id):
+    """Delete a selection for good, with the briefs it was made from. Returns how many briefs went. The briefs are
+    looked up first: db.delete_selection() unlinks them, because selection ids are reused."""
+    with db.connect() as conn:
+        ids = [r[0] for r in conn.execute("SELECT id FROM briefs WHERE selection_id = ? AND deleted_at IS NULL", (sid,))]
+    db.delete_selection(sid)
+    return sum(1 for bid in ids if delete_brief(bid, by_code_id))
+
+
 def brief(bid):
     with db.connect() as conn:
         return conn.execute("SELECT * FROM briefs WHERE id = ?", (bid,)).fetchone()

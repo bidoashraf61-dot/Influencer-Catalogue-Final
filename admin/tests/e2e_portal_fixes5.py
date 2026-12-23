@@ -170,17 +170,24 @@ class Fixes5(unittest.TestCase):
             for code in picks:
                 self.assertIsNotNone(sel["scores"][code]["score"], "%s has no score on the selection page" % code)
 
-    @unittest.expectedFailure
-    def test_06b_known_fault_shortlist_and_selection_page_give_one_number(self):
-        """KNOWN FAULT since 2026-10-29 (39e9962): the shortlist leaves the brief's country and product space out of the
-        60/40 match (they are must-haves there), the selection page still counts them, so the same creator reads 55 on
-        one and 48 on the other. Hidden while scores are paused. When this passes, remove the decorator."""
+    def test_06b_shortlist_and_selection_page_give_one_number(self):
+        """A must-have the creator meets is not scored again on either page (they disagreed 2026-10-29 to 2026-12-23)."""
         c, _ = self.signup("onenumber5@glowderma.com")
         s, b, _ = c.post("/api/brief/run", {"answers": ANS, "name": "One number"})
         db.set_scores_published(b["token"])
         sel = c.get("/api/selection?s=" + b["token"])[1]
         self.assertEqual({p["code"]: (p["score"], p["tag"]) for p in b["picks"]},
                          {code: (v["score"], v["tag"]) for code, v in sel["scores"].items()})
+
+    def test_06c_a_must_have_missed_by_a_hand_picked_creator_still_costs_points(self):
+        import matcher
+        t = {"country": "SA", "category": "skincare", "power": {"market": ["SA"], "space": ["skincare"], "age": ["18-24"]}}
+        s = {"score": 80, "tag": "x", "platform": "Instagram"}
+        met = matcher.apply_rules(db.creator("HV-MI-101"), dict(s), 80, "analysis", t)[2]
+        missed = matcher.apply_rules(db.creator("HV-MI-005"), dict(s), 80, "analysis", t)[2]
+        self.assertEqual([i["k"] for i in met["fit"]["items"]], ["age"])
+        self.assertIn("space", [i["k"] for i in missed["fit"]["items"]])
+        self.assertLess(missed["score"], met["score"])
 
     def test_07_roi_calculator_opens_prefilled_from_the_brief(self):
         c, _ = self.signup("roi5@glowderma.com")

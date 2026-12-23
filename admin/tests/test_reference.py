@@ -160,13 +160,16 @@ class Reference(unittest.TestCase):
         self.assertIn(s, (302, 303, 401, 403))
         self.assertNotIn("Reference only", str(body))
 
-    @unittest.expectedFailure
-    def test_11b_known_fault_people_without_access_are_not_offered_the_page(self):
-        """KNOWN FAULT since 2026-10-14: the home tiles (viewer) and the quick search (viewer and KAM) link to
-        /reference, which refuses them. When this passes, remove the decorator."""
+    def test_11b_home_only_links_to_pages_that_open(self):
+        """Home tiles and quick search offer a KAM or a viewer nothing that refuses them (fixed 2026-12-23)."""
+        import re
         for email, pw in (("kam@hellovoice.co.uk", self.kam_pw), ("view@hellovoice.co.uk", self.viewer_pw)):
             c = self.login(email, pw)
-            self.assertNotIn('"/reference"', c.get("/")[1].replace("'", '"'), email)
+            home = c.get("/")[1]
+            links = set(re.findall(r"""href=["'](/[^"'#]*)""", home)) | set(re.findall(r'"href": "(/[^"#]*)', home))
+            self.assertIn("/selections", links, email)
+            for link in sorted(x for x in links if not x.startswith(("/assets", "/static", "/logout"))):
+                self.assertNotEqual(c.get(link)[0], 403, "%s: %s" % (email, link))
 
     def test_12_page_is_read_only(self):
         c = self.owner()

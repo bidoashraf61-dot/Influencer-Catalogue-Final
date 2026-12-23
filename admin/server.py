@@ -4098,7 +4098,7 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
         sid = (self.form_body().get("id") or "").strip()
         if not sid.isdigit() or db.selection(int(sid)) is None:
             return self.redirect("/selections?e=" + urllib.parse.quote("That selection no longer exists."))
-        db.delete_selection(int(sid))
+        portal.delete_selection_and_briefs(int(sid), db.admin_code_id())
         return self.redirect("/selections?ok=" + urllib.parse.quote(
             "Selection deleted. Changed your mind? Restore it from History → Trash."))
 

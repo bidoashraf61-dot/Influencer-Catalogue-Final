@@ -594,7 +594,7 @@ def my_clients(email, name=None, admin_base=""):
             "analyses": {"requested": len(analyses), "delivered": sum(1 for a in analyses if a["state"] == "delivered"),
                          "waiting": sum(1 for a in analyses if a["state"] != "delivered"),
                          "late": sum(1 for a in analyses if a["state"] == "late"), "items": analyses[:12]},
-            "admin": admin_base + "/portal/user?id=%d" % u["id"],
+            "admin": admin_base + "/selections",      # the client account page is for owners and admins
         })
     return out
 

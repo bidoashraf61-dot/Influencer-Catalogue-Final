@@ -660,15 +660,14 @@ def _my_accounts(who):
     rows = rows[:40]
     if not rows:
         body = ui.empty("building", "No accounts assigned yet",
-                        "An owner or admin sets the key account manager on each client's page.",
-                        "<a class='btn small ghost' href='" + u("/portal") + "'>See all clients</a>")
+                        "An owner or admin sets the key account manager on each client's page.")
     else:
         body = ("<table class='list'><thead><tr><th>Client</th><th>Company</th><th class='num'>Credits</th>"
                 "<th class='num'>Open quotes</th><th>Last seen</th></tr></thead><tbody>" + "".join(
-                    "<tr><td><a href='%s'>%s</a></td><td>%s</td><td class='num'>%s</td><td class='num'>%s</td><td>%s</td></tr>" % (
-                        u("/portal/user?id=%d" % r["id"]), e(r["name"] or r["email"]), e(r["company"] or ""),
+                    "<tr><td><b>%s</b></td><td>%s</td><td class='num'>%s</td><td class='num'>%s</td><td>%s</td></tr>" % (
+                        e(r["name"] or r["email"]), e(r["company"] or ""),
                         portal.balance(r["code_id"]) if r["code_id"] else "-",
-                        ("<a href='%s'><b>%d</b></a>" % (u("/requests"), r["open_q"])) if r["open_q"] else "0",
+                        ("<b>%d</b>" % r["open_q"]) if r["open_q"] else "0",
                         e(ago(r["last_login_at"]) if r["last_login_at"] else "never"))
                     for r in rows) + "</tbody></table>")
     return ("<section class='card' aria-labelledby='h-mine'><div class='hd'><h2 id='h-mine'>My accounts</h2>"
@@ -802,7 +801,7 @@ def control_centre(who, message=None, error=None):
     import overview
     d = overview.home()
     c = overview.control_counts()
-    q = d["queue"]
+    q = [x for x in d["queue"] if ui.offers(x[3])]
     banner = ("<div class='ok'>" + e(message) + "</div>" if message else "") + ("<div class='err'>" + e(error) + "</div>" if error else "")
     first = (who["name"] if "name" in who.keys() and who["name"] else (who["email"] or "").split("@")[0].split(".")[0]).split(" ")[0].capitalize()
     hour = time.gmtime(now() + 3 * 3600).tm_hour               # Riyadh time
@@ -823,6 +822,9 @@ def control_centre(who, message=None, error=None):
         return "{:,}".format(int(v))
 
     def tile(key, title, fig, fig_label, flag, flag_ok, links, extra=""):
+        links = [x for x in links if x[1] is None or ui.offers(x[1])]
+        if not any(x[1] for x in links):
+            return ""                                    # nothing on this tile opens for this person
         acts = "".join(("<a class='soon' aria-disabled='true'>%s<span>Soon</span></a>" % e(lab)) if href is None else
                        "<a href='%s'>%s<span>%s</span></a>" % (u(href), e(lab), e(str(side)) if side not in (None, "") else "→")
                        for lab, href, side in links)
@@ -855,8 +857,9 @@ def control_centre(who, message=None, error=None):
              "Everyone can sign in by email code", True,
              [("Invite someone", "/team#invite", None), ("History and undo", "/history", None), ("Activity", "/team", None)]),
     ]
-    more = ("<div class='cc-more'><span>Also here:</span><a href='%s'>Analytics</a><a href='%s'>AI copilot</a><a href='%s'>Licences</a>"
-            "<a href='%s'>Quote requests</a></div>" % (u("/analytics"), u("/ai"), u("/licences"), u("/requests")))
+    more = ("<div class='cc-more'><span>Also here:</span>%s</div>" % "".join(
+        "<a href='%s'>%s</a>" % (u(h), lab) for h, lab in (("/analytics", "Analytics"), ("/ai", "AI copilot"), ("/licences", "Licences"),
+                                                          ("/requests", "Quote requests")) if ui.offers(h)))
     head = ("<div class='cc-hello'><div><h1>Control Centre</h1><p>" + sub + "</p></div>"
             "<a class='btn lime' href='" + u("/open-catalogue") + "' target='_blank' rel='noopener'>Open the catalogue " + ui.icon("arrow", 16) + "</a></div>"
             "<button type='button' class='cc-search' data-open-search>"
@@ -5621,7 +5624,9 @@ def kam_dashboard(who, scope, message=None, error=None):
     areqs = [a for a in db.analysis_requests(open_only=True)]
     waiting_quote = [s for s in sels if lifecycle.chip(s)["key"] == "requested"]
     live = [k for k in camps if k["status"] == "live"]
-    tiles = "".join("<a class='kpi' href='%s'><span>%s</span><b>%d</b><em>%s</em></a>" % (u(h), e(l), n, e(sub)) for l, n, sub, h in (
+    # Requests and analyses are answered by owners and admins: she sees the number, without a link that refuses her.
+    tiles = "".join(("<a class='kpi' href='%s'>" % u(h) if ui.offers(h) else "<div class='kpi'>")
+                    + "<span>%s</span><b>%d</b><em>%s</em>" % (e(l), n, e(sub)) + ("</a>" if ui.offers(h) else "</div>") for l, n, sub, h in (
         ("Quotes to prepare", len(waiting_quote), "requested by your clients", "/selections"),
         ("Open quote requests", len(reqs), "from the catalogue", "/requests"),
         ("Analyses to deliver", len(areqs), "promised in 1 working day", "/analysis"),
@@ -5638,7 +5643,7 @@ def kam_dashboard(who, scope, message=None, error=None):
     body = (KAM_CSS
             + ui.header("My clients", "%d client account%s. Everything here is yours to quote, run and report." % (
                 len(scope), "" if len(scope) == 1 else "s"),
-                actions="<a class='btn lime' href='" + u("/open-catalogue") + "' target='_blank' rel='noopener'>Open catalogue " + ui.icon("arrow", 16) + "</a>")
+                actions="")
             + banner
             + "<section class='card' aria-labelledby='h-kwait'><div class='hd'><h2 id='h-kwait'>Waiting on you</h2>"
               "<span class='muted'>Your clients only</span></div><div class='kpi-row'>" + tiles + "</div></section>"
