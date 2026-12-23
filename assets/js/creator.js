@@ -30,6 +30,29 @@
     try { var d = new Intl.DisplayNames(["en"], { type: "region" }); return function (c) { return d.of(c) || c; }; }
     catch (e) { return function (c) { return c; }; }
   })();
+  // Many saved analyses name a country without its code (Cyprus, China, Mexico...). DisplayNames throws
+  // on a missing code, which used to stop the whole page, so the code is looked up from the name here and a
+  // name with no country behind it is shown as written, with no flag.
+  var landCode = (function () {
+    var map = null;
+    function norm(n) { return String(n || "").toLowerCase().replace(/^the /, "").replace(/&/g, "and").replace(/\u2019/g, "'").replace(/ \(.*\)$/, ""); }
+    return function (name) {
+      if (!map) {
+        map = { "czech republic": "CZ", "democratic republic of the congo": "CD", "east timor": "TL", "macedonia": "MK" };
+        try {
+          var d = new Intl.DisplayNames(["en"], { type: "region", fallback: "none" }), A = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+          for (var i = 0; i < 26; i++) for (var j = 0; j < 26; j++) {
+            var n = norm(d.of(A[i] + A[j]));
+            // Retired codes (BU for Myanmar) share the name of the current one: keep the current.
+            if (n && !map[n]) map[n] = Intl.getCanonicalLocales("und-" + A[i] + A[j])[0].slice(4);
+          }
+        } catch (e) { /* old browser: names without flags */ }
+      }
+      return map[norm(name)] || "";
+    };
+  })();
+  function landName(r) { return r.name && !r.code ? r.name : r.code ? countryName(r.code) : "Unknown"; }
+  function landFlag(r) { var cc = r.code || landCode(r.name); return cc ? flag(cc) : ""; }
 
   function $(id) { return document.getElementById(id); }
   function esc(v) {
@@ -175,7 +198,7 @@
     "Gender": "Split of the audience by gender.",
     "Age": "Split of the audience by age group.",
     "Age by gender": "Each age group split into women and men, as a share of the whole audience.",
-    "Location by country": "Where the audience lives, by country.",
+    "Other countries": "Where the rest of the audience lives, after the top five.",
     "Location by city": "Where the audience lives, by city.",
     "Languages": "Languages the audience uses on Instagram.",
     "Audience interests": "Topics the audience is interested in, based on the accounts they follow.",
@@ -199,7 +222,7 @@
     "Popular hashtags": 3, "Popular mentions": 3, "Sponsored posts": 3, "Creator brand affinity": 3, "h2|Popular posts": 3,
     "Estimated impressions": 2, "Estimated reach": 2, "Fake followers": 2, "Fake likers": 2, "Audience reachability": 2,
     "Fake followers distribution": 2, "Engagement rate distribution": 2, "Gender": 2, "Age": 2, "Age by gender": 2,
-    "Location by country": 2, "Location by city": 2, "Languages": 2, "Audience interests": 2, "Creator interests": 2,
+    "Other countries": 2, "Location by city": 2, "Languages": 2, "Audience interests": 2, "Creator interests": 2,
     "Paid engagement": 1, "Paid views": 1, "Audience brand affinity": 1
   };
   function trustSign(n) {
@@ -259,11 +282,14 @@
       var rq = $("pp-request-sec"); if (rq) rq.remove();
       return renderGate(c, gate);
     }
-    $("pp-id").insertAdjacentElement("afterend", D.sample ? sampleBand() : gateBand(c, gate));
+    // "Full analysis ready" only when this platform's full analysis is really on file (Bido 2026-12-22);
+    // otherwise just the sample preview, which every page keeps.
+    $("pp-id").insertAdjacentElement("afterend", D.sample ? sampleBand() : hasAudience(a) && !a.limited ? gateBand(c, gate) : sampleRow());
     renderPlatforms(c);
     $("pp-sealed").hidden = !!a;
     $("pp-pages").hidden = !a;
     var rs = $("pp-request-sec"); if (rs) rs.remove();
+    placeAudience(a);
     if (!a) return renderSealed(c);
     if (a.basic) return renderBasic(a);
     if (a.limited) return renderLimited(a);
@@ -282,6 +308,16 @@
     addTips();
   }
 
+  // The audience opens the report (Bido 2026-12-22); with nothing on file it keeps its old place, before the hashtags.
+  function hasAudience(a) {
+    var au = (a && a.audience) || {};
+    return !!(a && !a.basic && (au.gender || ["countries", "ages", "cities"].some(function (k) { return au[k] && au[k].length; })));
+  }
+  function placeAudience(a) {
+    var sec = $("pp-aud-sec");
+    if (hasAudience(a)) $("pp-pages").prepend(sec); else $("pp-tags-sec").before(sec);
+  }
+
   /* The report as a magazine (Bido 2026-11-03): contents cards up top, one figure and one short headline per chapter
      (Bido 2026-12-22), and a plain line under each chapter's title. Lines are built from the data, never invented. */
   function renderStory(a) {
@@ -293,6 +329,10 @@
       else if (p.views == null && p.likes != null && bestKind !== "views" && p.likes > best) { best = p.likes; bestKind = "likes"; }
       else if (!best && p.likes != null) { best = p.likes; bestKind = "likes"; }
     });
+    var au = a.audience || {}, cs = au.countries || [];
+    if (cs.length) out.push({ sec: "pp-aud-sec", fig: pct(cs[0].pct, 0), head: "of the audience in " + landName(cs[0]),
+      line: pct(cs[0].pct, 0) + " of the audience is in " + landName(cs[0]) + (cs[1] ? ", then " + landName(cs[1]) + " at " + pct(cs[1].pct, 0) : "")
+        + (au.gender && au.gender.female != null ? "; " + pct(au.gender.female, 0) + " women." : ".") });
     if (best) out.push({ sec: "pp-posts-sec", fig: num(best), head: bestKind + " on the best post",
       line: "The best post here reached " + num(best) + " " + bestKind + (a.avg_views ? ", against " + num(a.avg_views) + " on an average post." : ".") });
     if (a.fake_followers_pct != null) {
@@ -305,10 +345,6 @@
     var brands = (a.brands || []).filter(function (b) { return b && b.logo; }), ci = a.creator_interests || [];
     if (brands.length || ci.length) out.push({ sec: "pp-net-sec", fig: brands.length ? String(brands.length) : String(ci.length), head: brands.length ? (brands.length === 1 ? "brand worked with or mentioned" : "brands worked with or mentioned") : (ci.length === 1 ? "main topic" : "main topics"),
       line: (brands.length ? "Has worked with or talked about " + brands.length + (brands.length === 1 ? " brand" : " brands") : "") + (ci.length ? (brands.length ? "; " : "") + "talks most about " + ci.slice(0, 3).join(", ").toLowerCase() : "") + "." });
-    var au = a.audience || {}, cs = au.countries || [];
-    if (cs.length) out.push({ sec: "pp-aud-sec", fig: pct(cs[0].pct, 0), head: "of the audience in " + countryName(cs[0].code),
-      line: pct(cs[0].pct, 0) + " of the audience is in " + countryName(cs[0].code) + (cs[1] ? ", then " + countryName(cs[1].code) + " at " + pct(cs[1].pct, 0) : "")
-        + (au.gender && au.gender.female != null ? "; " + pct(au.gender.female, 0) + " women." : ".") });
     var tags = (a.hashtags || []).filter(function (h) { return String(h.tag).charAt(0) !== "@"; });
     if (tags.length) out.push({ sec: "pp-tags-sec", fig: String(tags[0].tag), head: "most used hashtag",
       line: "Most used: " + tags.slice(0, 3).map(function (h) { return h.tag; }).join(", ") + "." });
@@ -575,6 +611,12 @@
     }
     return wrap;
   }
+  function sampleRow() {
+    var box = document.createElement("div");
+    box.className = "pp-samplerow"; box.id = "pp-gate-band";
+    box.appendChild(sampleButton());
+    return box;
+  }
   function previewCard(b) {
     var pl = (b.platforms || [])[0], a = (b.analyses || {})[pl] || {};
     var au = a.audience || {}, top = (au.countries || [])[0];
@@ -647,6 +689,7 @@
     LOCKED = g;
     D.analysis = x;
     $("pp-pages").classList.add("pp-pages--locked");
+    placeAudience(x);
     $("pp-posts-sec").after($("pp-real-sec"));
     $("pp-h-real").textContent = "Followers";
     renderPosts(x);
@@ -1127,7 +1170,7 @@
   function audience(au) {
     var out = "", cs = au.countries || [];
     out += cs.length ? '<div class="pp-stamps">' + cs.slice(0, 5).map(function (c, i) {
-      return '<div class="pp-stamp' + (i === 0 ? " pp-stamp--lead" : "") + '">' + flag(c.code) + "<b>" + pct(c.pct, 0) + "</b><span>" + esc(countryName(c.code)) + "</span></div>";
+      return '<div class="pp-stamp' + (i === 0 ? " pp-stamp--lead" : "") + '">' + landFlag(c) + "<b>" + pct(c.pct) + "</b><span>" + esc(landName(c)) + "</span></div>";
     }).join("") + "</div>" : "";
     var panels = [];
     if (au.gender) {
@@ -1149,7 +1192,8 @@
           + '<p><i style="--w:' + ((mm[n] || 0) / peak * 100).toFixed(1) + '%;--c:#121212"></i><b>' + pct2(mm[n] || 0) + "</b></p></div></div>";
       }).join("") + '<div class="pp-split__key"><span><i style="background:#ff691e"></i>Female</span><span><i style="background:#121212"></i>Male</span></div></div>');
     }
-    if (cs.length) panels.push('<div class="pp-card"><h3 class="pp-h3">Location by country</h3>' + bars(cs, function (r) { return flag(r.code) + " " + esc(countryName(r.code)); }) + "</div>");
+    // The stamps above already give the top five; only countries past them are listed (Bido 2026-12-22).
+    if (cs.length > 5) panels.push('<div class="pp-card"><h3 class="pp-h3">Other countries</h3>' + bars(cs.slice(5), function (r) { return landFlag(r) + " " + esc(landName(r)); }) + "</div>");
     if (au.cities && au.cities.length) panels.push('<div class="pp-card"><h3 class="pp-h3">Location by city</h3>' + bars(au.cities, function (r) { return esc(r.name); }) + "</div>");
     if (au.languages && au.languages.length) panels.push('<div class="pp-card"><h3 class="pp-h3">Languages</h3>' + bars(au.languages, function (r) { return esc(r.name); }, "#8a7a68") + "</div>");
     var wide = [];
