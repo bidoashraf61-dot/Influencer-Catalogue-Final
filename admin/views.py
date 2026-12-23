@@ -4604,7 +4604,7 @@ def analysis_page(creators, have, requests, origin, q="", error=None, message=No
                   "<input type='hidden' name='platform' value='" + e(cur) + "'>"
                   "<label>" + e(cur) + " analysis as JSON</label><textarea name='json' id='an-json' style='min-height:260px;font-family:ui-monospace,monospace;font-size:var(--t-xs,12px)'></textarea>"
                   "<div class='savebar'><button class='btn small'>Save " + e(cur) + " analysis</button></div></form>"
-                  "<script>fetch('" + u("/analysis/json") + "?c=" + e(c["code"]) + "&p=" + e(cur) + "').then(r=>r.text()).then(t=>{document.getElementById('an-json').value=t});</script>"
+                  "<script>fetch('" + u("/analysis/json") + "?c=" + e(c["code"]) + "&p=" + e(cur) + "').then(r=>r.text()).then(t=>{document.getElementById('an-json').value=t});</script>" + "<script>" + AN_NUMFORM_JS + "</script>"
                   + ("<form method='post' action='" + u("/analysis/delete") + "' data-confirm-title='Remove this analysis?' data-confirm-what='" + e(c["code"] + " · " + cur) + "' data-confirm='The creator page goes back to “Request full analysis”.' data-confirm-ok='Remove analysis'>"
                      "<input type='hidden' name='code' value='" + e(c["code"]) + "'><input type='hidden' name='platform' value='" + e(cur) + "'>"
                      "<button class='btn small danger'>Remove " + e(cur) + " analysis</button></form>" if cur in mine else ""))
@@ -5697,3 +5697,54 @@ def campaign_import_preview(parsed, token):
     body = ui.header("Check the workbook", "Nothing is saved until you confirm.",
                      crumbs=[("Selections and campaigns", None), ("Campaigns", "/campaigns"), ("Import", None)]) + "".join(out) + action
     return page("Check the workbook", body, "/campaigns")
+
+
+# Number form above the analysis JSON box (added 2026-12-13): edits the JSON textarea, Save is unchanged.
+AN_NUMFORM_JS = r'''(function(){
+var T=document.getElementById('an-json'); if(!T) return;
+var TOP=[["followers","Followers"],["following","Following"],["posts_count","Posts"],["avg_likes","Avg likes"],["avg_comments","Avg comments"],["avg_views","Avg views"],["er","Engagement %"],["fake_followers_pct","Fake followers %"],["posts_per_week","Posts per week"],["avg_reel_likes","Avg reel likes"],["avg_reel_comments","Avg reel comments"],["reels_er","Reels engagement %"]];
+var P=document.createElement('div'); P.className='card'; P.id='an-numbers'; P.style.margin='0 0 14px';
+var D=null, busy=false;
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');}
+function load(){try{D=JSON.parse(T.value||'{}');}catch(e){D=null;} return D;}
+function push(){ if(!D||busy) return; T.value=JSON.stringify(D,null,2); }
+function num(v){ if(v===''||v==null) return null; var n=Number(v); return isNaN(n)?null:n; }
+function field(label,val,onch,type,w){var d=document.createElement('label');d.style.cssText='display:block;font-size:12px;margin:0';d.innerHTML=esc(label)+'<input type="'+(type||'number')+'" step="any" style="width:100%;margin-top:3px" value="'+esc(val==null?'':val)+'">';d.querySelector('input').addEventListener('input',function(){onch(this.value);push();});return d;}
+function grid(){var g=document.createElement('div');g.style.cssText='display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:8px 0 14px';return g;}
+function heading(t){var h=document.createElement('div');h.style.cssText='font-weight:600;margin:12px 0 2px';h.textContent=t;return h;}
+function build(){
+  P.innerHTML='';
+  if(!load()){P.innerHTML='<p class="muted">The JSON below is not valid, so the number form is off. Fix it there, then press Reload.</p>';return;}
+  var h=document.createElement('div');h.className='hd';h.innerHTML='<h2>Numbers (easy edit)</h2>';P.appendChild(h);
+  var note=document.createElement('p');note.className='sec-desc';note.textContent='Change a number and the JSON below updates. Press Save at the bottom to keep it. Leave a box empty to remove that figure.';P.appendChild(note);
+  var g=grid();
+  TOP.forEach(function(f){ if(D[f[0]]!==undefined||['followers','er','fake_followers_pct','avg_views'].indexOf(f[0])>=0) g.appendChild(field(f[1],D[f[0]],function(v){var n=num(v);if(n==null)delete D[f[0]];else D[f[0]]=n;})); });
+  P.appendChild(heading('Source and date'));
+  var g2=grid();
+  g2.appendChild(field('Data date (YYYY-MM-DD)',D.updated,function(v){if(v)D.updated=v;else delete D.updated;},'text'));
+  g2.appendChild(field('Source name',D.source,function(v){if(v)D.source=v;else delete D.source;},'text'));
+  P.insertBefore(g,P.children[2]); P.appendChild(g2);
+  var A=D.audience; if(A&&typeof A==='object'){
+    Object.keys(A).forEach(function(k){
+      var v=A[k]; if(v==null||typeof v!=='object') return;
+      P.appendChild(heading('Audience: '+k));
+      var gg=grid();
+      if(Array.isArray(v)){
+        v.forEach(function(row,i){ if(!row||typeof row!=='object') return;
+          var key=['name','label','range','age','code'].filter(function(x){return row[x]!==undefined;})[0]||'pct';
+          var nm=key==='pct'?('Row '+(i+1)):row[key];
+          var pk=row.pct!==undefined?'pct':(row.value!==undefined?'value':'pct');
+          gg.appendChild(field(nm+' %',row[pk],function(val){var n=num(val);if(n==null)delete row[pk];else row[pk]=n;}));
+        });
+      } else {
+        Object.keys(v).forEach(function(kk){ if(typeof v[kk]==='number') gg.appendChild(field(kk+' %',v[kk],function(val){var n=num(val);if(n==null)delete v[kk];else v[kk]=n;})); });
+      }
+      if(gg.children.length) P.appendChild(gg);
+    });
+  }
+  var b=document.createElement('button');b.type='button';b.className='btn tiny ghost';b.textContent='Reload from JSON';b.addEventListener('click',build);P.appendChild(b);
+}
+var lab=T.previousElementSibling; (lab||T).parentNode.insertBefore(P,lab||T);
+var tries=0,iv=setInterval(function(){tries++;if(T.value){clearInterval(iv);build();}else if(tries>40){clearInterval(iv);}},150);
+})();
+'''

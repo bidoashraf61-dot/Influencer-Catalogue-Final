@@ -165,9 +165,33 @@ def demo_codes(code_id):
     return out
 
 
+def sample_codes(token, codes):
+    """The ONE creator whose full analysis a shared selection opens, as a sample (Bido 2026-12-13): the creator pinned in the
+    setting share_analysis_sample ({selection token: code}), else the one with the fullest analysis on file. Everyone else in
+    the selection stays locked."""
+    codes = [str(c).strip().upper() for c in (codes or []) if str(c).strip()]
+    if not codes:
+        return set()
+    pinned = str(((db.setting("share_analysis_sample") or {}) or {}).get(token) or "").strip().upper()
+    if pinned and pinned in codes:
+        return {pinned}
+    best, key = None, (-1, -1)
+    with db.connect() as conn:
+        for r in conn.execute("SELECT code, data FROM creator_analysis WHERE code IN (%s)" % ",".join("?" * len(codes)), codes):
+            try:
+                d = json.loads(r["data"] or "{}")
+            except ValueError:
+                continue
+            k = (sum(1 for v in d.values() if v not in (None, "", [], {})), len(r["data"] or ""))
+            if k > key:
+                best, key = r["code"], k
+    return {best} if best else set()
+
+
 def open_selection_codes(code_id):
     """Creators in this viewer's selections that HelloVoice opened analyses on: the selection's token is in
-    the setting share_analysis_selections and the selection is the team's or granted to them (Bido 2026-12-08)."""
+    the setting share_analysis_selections and the selection is the team's or granted to them (Bido 2026-12-08).
+    Only one sample creator is open (Bido 2026-12-13); see sample_codes."""
     import json
     toks = db.setting("share_analysis_selections") or []
     if code_id is None or not toks:
@@ -176,10 +200,10 @@ def open_selection_codes(code_id):
     granted = set(db.granted_selection_ids(code_id))
     out = set()
     with db.connect() as conn:
-        for r in conn.execute("SELECT id, code_id, codes FROM selections WHERE deleted_at IS NULL AND token IN (%s)"
+        for r in conn.execute("SELECT id, code_id, codes, token FROM selections WHERE deleted_at IS NULL AND token IN (%s)"
                               % ",".join("?" * len(toks)), list(toks)):
             if r["code_id"] in team or r["id"] in granted:
-                out.update(json.loads(r["codes"] or "[]"))
+                out.update(sample_codes(r["token"], json.loads(r["codes"] or "[]")))     # one sample analysis only
     return out
 
 

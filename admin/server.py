@@ -727,8 +727,8 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
             if r is None or r["ref"] not in open_sels:
                 continue
             sel = db.selection(token=r["ref"])
-            if sel is not None and not sel["deleted_at"] and code in json.loads(sel["codes"] or "[]"):
-                return r
+            if sel is not None and not sel["deleted_at"] and code in gating.sample_codes(sel["token"], json.loads(sel["codes"] or "[]")):
+                return r                        # only the one sample creator (Bido 2026-12-13)
         return None
 
     def share_maker(self):
@@ -800,8 +800,14 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
         policy = "SameSite=None; Secure" if ALLOWED_ORIGINS else "SameSite=Lax"
         cookie = ("Set-Cookie", "%s=%s; Path=%s/; HttpOnly; %s; Max-Age=%d" % (
             report_shares.COOKIE, ".".join(held), BASE, policy, 365 * 86400))
+        opened = r["kind"] == "selection" and r["ref"] in (db.setting("share_analysis_selections") or [])
+        open_codes = []
+        if opened:                              # the one sample creator; the rest of the cards say Locked
+            sel_ = db.selection(token=r["ref"])
+            if sel_ is not None and not sel_["deleted_at"]:
+                open_codes = sorted(gating.sample_codes(sel_["token"], json.loads(sel_["codes"] or "[]")))
         return self.send_json(200, {"ok": True, "kind": r["kind"], "page": report_shares.page(r),
-                                    "analysis": r["kind"] == "selection" and r["ref"] in (db.setting("share_analysis_selections") or []),
+                                    "analysis": opened, "analysis_codes": open_codes,
                                     "title": r["title"] or "", "label": r["label"] or "",
                                     "expires_at": r["expires_at"], "now": db.now()},
                               self.cors() + [("Cache-Control", "no-store"), cookie])
@@ -6470,7 +6476,8 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
                     "profiles": db.split_profiles(r["profiles"]), "band": metrics.band_of(r["followers"])}
             gate = {"state": "unlocked", "headline": gating.headline(card, every), "sample_full": False, "shared": True}
             out = {"ok": True, "creator": card, "platforms": plats, "requested": [], "gate": gate,
-                   "analyses": self.strip_limited(r["code"], self.strip_fake(r["code"], {p: analysis.with_media_urls(a["data"], r["code"], BASE) for p, a in every.items()})),
+                   "analyses": self.strip_limited(r["code"], (lambda an: an if shared["kind"] == "selection" else self.strip_fake(r["code"], an))(
+                       {p: analysis.with_media_urls(a["data"], r["code"], BASE) for p, a in every.items()})),   # the sample on a selection link shows fake followers too (Bido 2026-12-13)
                    "benchmarks": metrics.benchmarks(), "public": True,
                    "shared": {"label": shared["label"] or "", "expires_at": shared["expires_at"]}}
             return self.send_json(200, self.public_strip(out), self.cors() + [("Cache-Control", "no-store")])
