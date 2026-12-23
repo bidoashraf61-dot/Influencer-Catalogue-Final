@@ -1893,3 +1893,5 @@ body.sel-scores-off .cat-card .cat-score, body.sel-scores-off .cat-card .cat-pla
 .pp-name .hv-maw { display: block; width: fit-content; margin: 10px 0 2px; font-size: 22px; padding: 8px 12px 6px; border-radius: 8px; }
 /* the card's photo already carries the stamp */
 .cat-card:has(.lic-stamps) .cat-card__name .hv-maw { display: none; }
+/* a name kept to one line wraps when it carries the badge, so the badge is never cut off */
+:is(.aa-nm, .hv-card__txt b, .db-name, .mx-who b, .mx-next li b, .mx-mrow__b b):has(> .hv-maw) { white-space: normal !important; overflow: visible !important; }

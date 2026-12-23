@@ -53,7 +53,7 @@
     return b;                       // the word itself is drawn by the stylesheet, so a copied name stays clean
   }
 
-  var NAMES = ['a[href*="creator/#c="]', ".cat-card__name", ".pp-name", ".db-name", ".db-cw__id h4", ".cmp-who__n b", ".pp-sum__f b", ".pp-ar",
+  var NAMES = ['a[href*="creator/#c="]', ".cat-card__name", ".pp-name", ".db-name", ".db-cw__id h4", ".cmp-who__n b", ".db-pick__menu label", ".mx-who b", ".mx-next li b", ".mx-mrow__b b", ".pp-sum__f b", ".pp-ar",
     ".mx-cc__name", ".mx-cc__ar", ".mx-cvr__h b", ".mx-tc b", ".mx-pod__name", ".mx-mrow__name", ".pt-name", ".pt-mini b", ".aa-nm",
     ".hv-card__txt b", ".cx-sug__nm h3", ".ai-row__name", ".ac-item__name", ".ev-pn__t", ".ev-cp b", ".ev-out b"].join(",");
   var BIOS = ".pp-bio p";
