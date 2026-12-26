@@ -413,11 +413,6 @@
     if (top && top.pct) out.push({ sec: "pp-aud-sec", t: "Views from " + landName(top), fig: "~" + num(Math.round(V * top.pct / 100)), head: "on an average " + kind + " (estimate)", art: factBar(landName(top), Math.round(top.pct) + "%", top.pct, true) + factBar("Other countries", (100 - Math.round(top.pct)) + "%", 100 - top.pct) });
     if (F) { var x = V / F; out.push({ sec: "pp-h-perf", t: "Views compared with followers", fig: x >= 1 ? x.toFixed(1) + "×" : pct(x * 100, 0), head: x >= 1 ? "as many views as followers" : "of the follower count", art: factPair("Average views", V, "Followers", F) }); }
     var views = function (l) { return (l || []).filter(function (p) { return p.views > 0; }); };
-    var sp = views(a.sponsored_posts).map(function (p) { return p.views; }).sort(function (m, n) { return m - n; });
-    if (sp.length >= 3 && a.paid_views_pct == null) {
-      var k = sp.length >> 1, mid = sp.length % 2 ? sp[k] : (sp[k - 1] + sp[k]) / 2;
-      out.push({ sec: "pp-sponsored-sec", id: "ads", t: "Views on sponsored posts", fig: Math.round(mid / V * 100) + "%", head: "of the views a usual " + kind + " gets", art: factPair("Sponsored post", mid, "Usual " + kind, V) });
-    }
     var seen = {}, all = views((a.recent_posts || []).concat(a.sponsored_posts || [])).filter(function (p) { return seen[p.url] ? false : (seen[p.url] = 1); }).map(function (p) { return p.views; }).sort(function (m, n) { return n - m; });
     if (all.length >= 5) {
       // the line to pass is half the average views, rounded to one figure, so it is set the same way for everyone
@@ -559,6 +554,22 @@
     if (line.length > 140) line = line.slice(0, 140).replace(/\s+\S*$/, "") + "…";
     return line;
   }
+  // Phone numbers and emails never show in a bio (Bido 2026-12-26). A line left with only "WhatsApp:" or "للإعلانات" goes too.
+  // Licence numbers stay: a phone here is 9 to 15 digits starting with +, 0, 5 or a Gulf / Egypt country code.
+  function noContact(line) {
+    var t = String(line || ""), was = t;
+    t = t.replace(/(?:https?:\/\/)?(?:wa\.me|api\.whatsapp\.com)\/\S*/gi, " ").replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, " ");
+    // Saudi mobiles and 9200 lines first, wherever they stand beside other numbers
+    t = t.replace(/(^|[^\w@.]|\s\.)(?:(?:\+|00)?966[\s+\-]*)?(?:0?5\d{8}|9200\d{5})(?!\d)/g, "$1 ");
+    t = t.replace(/(^|[^\w@.\/+]|\/)([\u200e\u200f\u202a-\u202e\u2066-\u2069]*[+(]?[\d\u0660-\u0669](?:[\s().\-\u200e\u200f\u202a-\u202e\u2066-\u2069]{0,3}[\d\u0660-\u0669]){8,14})(?![\d\u0660-\u0669])/g, function (all, pre, n) {
+      var d = n.replace(/[\u0660-\u0669]/g, function (c) { return c.charCodeAt(0) - 0x660; }).replace(/[^\d+]/g, "");
+      return /^(\+|0|5|966|971|965|973|974|968|20)/.test(d) ? pre + " " : all;
+    });
+    if (t === was) return was;
+    var left = t.replace(/whats\s?app|e-?mail|phone|mobile|contact(?: us| me)?|call|tel|for|ads?|business|inquir(?:y|ies)|bookings?|collabs?|collaborations?|pr|واتس(?:اب| اب)?|وتس(?:اب)?|(?:لل|ال|و|ل)*(?:تواصل|إ?ا?علانات?|اعلان|إعلان|دعاية|تنسيق|حجز|استفسار|تعاون|تعاونات|رقم|جوال|ايميل|إيميل|بريد)/gi, "");
+    if (!/[A-Za-z\u0621-\u064a]{2}/.test(left)) return "";
+    return t.replace(/\(\s*\)/g, " ").replace(/(?:\/\s*){2,}/g, "/ ").replace(/\s{2,}/g, " ").replace(/[\s:：|,،\-–\/]+$/, "").trim();
+  }
   /* identity: who, the three numbers, bio */
   function renderId(c, a) {
     var handles = (c.profiles || []).filter(function (p) { return p.url; }).map(function (p) {
@@ -580,6 +591,7 @@
     // The photo at its own size: never stretched past its pixels, never cropped.
     var src = (a && a.photo_url) || c.photo_url;
     var bioLines = a && a.bio ? (a.bio_ai ? [shortBio(a.bio)] : String(a.bio).split("\n")) : [];
+    var said = bioLines; bioLines = bioLines.map(noContact);      // the licence check below still reads the words as written
     // An Arabic bio reads from the right as a whole; each line still keeps its own word order (Bido 2026-12-22).
     var rtl = (bioLines.join("").match(/[\u0621-\u064a]/g) || []).length > (bioLines.join("").match(/[A-Za-z]/g) || []).length;
     // Its own heading, then the creator's words in one plain paragraph; the licence badge stands by the name, not here (Bido 2026-12-26).
@@ -601,7 +613,7 @@
       + "</div>"
       // Helvi Select stands on the cover's floor beside the creator (the report's character, Bido 2026-11-03)
       + '<img class="pp-char" src="../assets/brand/modules/helvi-select-lean-420.webp" srcset="../assets/brand/modules/helvi-select-lean-420.webp 1x, ../assets/brand/modules/helvi-select-lean-840.webp 2x" width="282" height="420" alt="">';
-    if (window.hvMaw && bioLines.some(function (l) { return window.hvMaw.bio(l); })) window.hvMaw.mark($("pp-id").querySelector(".pp-name"));
+    if (window.hvMaw && said.some(function (l) { return window.hvMaw.bio(l); })) window.hvMaw.mark($("pp-id").querySelector(".pp-name"));
     // a photo that fails to load becomes the creator's number tile, never an empty corner beside the character
     var ph = $("pp-id").querySelector(".pp-photo img[data-fallback]");
     if (ph) {
@@ -1248,7 +1260,7 @@
       if (a.est_impressions == null) miss.push("Estimated impressions");
       if (ig && a.avg_reel_plays == null && a.avg_reel_likes == null && a.reels_er == null) miss.push("Reels");
       if (ig && a.story_reach == null && a.story_impressions == null) miss.push("Stories");
-      if (!co.length && !storyCards(a).some(function (o) { return o.id === "ads"; })) miss.push("Sponsored post results");
+      if (!co.length && !(a.sponsored_posts || []).length) miss.push("Sponsored post results");
       if (!a.er_dist && a.er == null) miss.push("Engagement rate distribution");
       if (miss.length) out += '<div class="pp-grid pp-lockgrid">' + miss.map(lockCard).join("") + "</div>";
     }

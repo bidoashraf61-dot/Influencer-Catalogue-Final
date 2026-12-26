@@ -82,5 +82,18 @@ class CreatorPlace(unittest.TestCase):
         self.assertEqual(out, list(want.values()))
 
 
+class CreatorBio(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_no_phone_or_email_in_a_bio(self):
+        a, b = JS.index("  function noContact("), JS.index("  /* identity: who, the three numbers, bio */")
+        want = {"📞 للإعلانات: 0500000000": "", "+966500000000": "", "WhatsApp: +966500000000": "", "Email: a.b@example.com": "", "055 000 0000": "",
+                "للإعلانات واتس ٠٥٠٠٠٠٠٠٠٠": "", "Chef in Jeddah, 0500000000": "Chef in Jeddah", "موثوق 435081": "موثوق 435081", "PR @4m.events": "PR @4m.events",
+                "Since 2019 - 2023": "Since 2019 - 2023", "Snap: user0500000000": "Snap: user0500000000"}
+        code = JS[a:b] + "console.log(JSON.stringify(%s.map(noContact)))" % json.dumps(list(want))
+        out = json.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(out, list(want.values()))
+        self.assertNotIn('t: "Views on sponsored posts"', JS)
+
+
 if __name__ == "__main__":
     unittest.main()
