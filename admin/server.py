@@ -6409,13 +6409,13 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
         return {p: dict({k: v for k, v in d.items() if k not in hide}, fake_locked=True) for p, d in analyses.items()}
 
     # Setting ``analysis_limited_selections`` (selection ids): for creators in these selections the analysis
-    # shows only average views, engagement, likes, audience countries and gender, and the creator's interests.
+    # shows only average views, engagement, likes, audience countries, gender and interests, and the creator's interests.
     # Everything else is never sent; the page draws it blurred as "Not available for now". Addresses in
     # ``analysis_limited_open_emails`` (admin session or portal sign-in) still see everything (Bido 2026-12-21).
     LIMITED_KEEP = ("platform", "handle", "followers", "updated", "source", "photo", "location", "account_type",
                     "bio", "bio_ai", "avg_views", "avg_reel_plays", "er", "er_basis", "reels_er", "avg_likes",
                     "avg_reel_likes", "likes_hidden", "creator_interests")
-    LIMITED_AUDIENCE = ("gender", "countries")
+    LIMITED_AUDIENCE = ("gender", "countries", "interests")   # interests opened 2026-12-26 (Bido)
 
     def _listed_email(self, setting):
         allowed = {str(e).strip().lower() for e in (db.setting(setting) or [])}
