@@ -2835,3 +2835,7 @@ body[data-page="selection"].hca-nav-on:has(#cat-tray) .cat-footer { padding-bott
 .sel-vpp__split { flex-basis: 100%; font-size: 13px; line-height: 1.4; color: rgba(18,18,18,.7); text-align: right; }
 .cat-plat button:disabled { cursor: default; }
 .cat-plat--pub .cat-plat__label { flex-basis: 100%; }
+/* "Post on": an icon per platform, on or off, then "Both" / "All". Five icons and "All" fit one line of a card. */
+.cat-plat .cat-plat__ic { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; }
+.cat-plat__ic svg { width: 18px; height: 18px; display: block; }
+.cat-plat .cat-plat__all { height: 32px; padding: 0 11px; }

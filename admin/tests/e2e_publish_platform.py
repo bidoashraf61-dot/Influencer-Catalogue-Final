@@ -1,8 +1,8 @@
 """Where a creator will post, picked on the selection card (Bido, 2026-12-26).
 
-- the selection carries per-post views for Instagram and TikTok apart; an account without numbers is
-  estimated from its own followers; a creator on one platform has one entry, so the card shows no choice;
-- the owner picks Instagram, TikTok or Both and the pick is stored; an empty pick clears it;
+- the selection carries per-post views for each platform apart; an Instagram or TikTok account without numbers is
+  estimated from its own followers, any other account without them can be picked but adds no views;
+- the owner picks one platform, several or all, and the pick is stored in one order; an empty pick clears it;
 - a platform the creator is not on is refused; an outsider and a signed-out visitor cannot pick.
 
 Same harness as e2e_portal.py (throwaway copy, empty database), never catalogue.db or the network.
@@ -38,9 +38,11 @@ def roster():
     creator("HV-MD-101", "Aseel Both", "Riyadh", [("Instagram", 80000), ("TikTok", 120000)], {"Instagram": 40000, "TikTok": 90000})
     creator("HV-MD-102", "Badr Guess", "Jeddah", [("Instagram", 100000), ("TikTok", 60000)], {"Instagram": 25000})
     creator("HV-MD-103", "Dana Single", "Riyadh", [("TikTok", 70000)], {"TikTok": 15000})
+    creator("HV-MD-104", "Eman Five", "Jeddah", [("Instagram", 90000), ("TikTok", 50000), ("Snapchat", 0), ("YouTube", 8000), ("Facebook", 30000)],
+            {"Instagram": 30000, "TikTok": 20000, "YouTube": 1000})
 
 
-CODES = ["HV-MD-101", "HV-MD-102", "HV-MD-103"]
+CODES = ["HV-MD-101", "HV-MD-102", "HV-MD-103", "HV-MD-104"]
 
 
 class PublishPlatform(unittest.TestCase):
@@ -89,6 +91,16 @@ class PublishPlatform(unittest.TestCase):
         self.assertNotIn("HV-MD-101", read()[1]["client_platforms"])
         self.assertEqual(pick("HV-MD-103", "Instagram")[0], 400)
         self.assertEqual(pick("HV-MD-103", "Snapchat")[0], 400)
+        five = by["HV-MD-104"]
+        self.assertEqual(sorted(five), ["Facebook", "Instagram", "Snapchat", "TikTok", "YouTube"])
+        self.assertEqual((five["Snapchat"], five["Facebook"]), ([0, 0, True], [0, 0, True]))
+        self.assertEqual(five["YouTube"][0], 1000)
+        self.assertEqual(pick("HV-MD-104", "YouTube,Instagram,tiktok,Instagram")[0], 200)
+        self.assertEqual(read()[1]["client_platforms"]["HV-MD-104"], "Instagram,TikTok,YouTube")
+        self.assertEqual(pick("HV-MD-104", "Instagram,X")[0], 400)             # one wrong platform: nothing is stored
+        self.assertEqual(pick("HV-MD-104", "Instagram,,")[0], 400)
+        self.assertEqual(read()[1]["client_platforms"]["HV-MD-104"], "Instagram,TikTok,YouTube")
+        self.assertEqual(pick("HV-MD-104", "")[0], 200)
         other, _ = self.signup("owner@publish-two.com")
         self.assertIn(pick("HV-MD-101", "TikTok", other)[0], (401, 403, 404))
         self.assertIn(pick("HV-MD-101", "TikTok", base.Client(self.base))[0], (401, 403, 404))

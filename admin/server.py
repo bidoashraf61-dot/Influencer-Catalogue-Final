@@ -6943,21 +6943,22 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
 
     @classmethod
     def selection_by_platform(cls, codes, by, metric):
-        """The same per-post figures as selection_reach / selection_engagement, for Instagram and TikTok apart, so a
-        card can say where the creator will post (Bido, 2026-12-26). An account with no numbers is estimated from its
-        own followers. {code: {platform: [low, high, estimated]}}; a platform the creator is not on is left out."""
+        """The same per-post figures as selection_reach / selection_engagement, one platform at a time, so a card can say
+        where the creator will post (Bido, 2026-12-26). {code: {platform: [low, high, estimated]}}; a platform the
+        creator is not on is left out. An Instagram or TikTok account with no numbers is estimated from its own
+        followers; any other account with none is [0, 0, True]: it can be picked, and adds nothing to the total."""
         work = cls.selection_engagement if metric == "engagement" else cls.selection_reach
         lo, hi = (0.01, 0.03) if metric == "engagement" else (0.05, 0.15)
         out = {}
         accounts = {c: cls.account_followers(by.get(c)) for c in codes}
-        for plat in cls.PUBLISH_ON:
+        for plat in analysis.PLATFORMS:
             real = work(codes, by, plat)
             for c in codes:
                 r = real.get(c)
                 if r and not r[2]:
                     out.setdefault(c, {})[plat] = r
-                elif accounts[c].get(plat):
-                    f = accounts[c][plat]
+                elif plat in accounts[c]:
+                    f = accounts[c][plat] if plat in cls.PUBLISH_ON else 0
                     out.setdefault(c, {})[plat] = [int(f * lo), int(f * hi), True]
         return out
 
@@ -7610,10 +7611,14 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
         if code not in json.loads(sel["codes"] or "[]"):
             return self.send_json(404, {"ok": False}, self.cors())
         raw = str(b.get("platform") or "").strip()
-        plat = "Both" if raw == "Both" else (analysis.canon_platform(raw) or "")
-        if plat and plat != "Both" and plat not in db.analyses(code) and not (
-                plat in self.PUBLISH_ON and plat in self.account_followers(db.creator(code))):
-            return self.send_json(400, {"ok": False, "reason": "no analysis on that platform"}, self.cors())
+        if raw in ("", "Both"):
+            plat = raw
+        else:                       # one platform, or several: "Instagram,YouTube"; always kept in the same order
+            asked = [analysis.canon_platform(p) for p in raw.split(",")[:12]]
+            on = set(db.analyses(code)) | set(self.account_followers(db.creator(code)))
+            if any(p not in on for p in asked):
+                return self.send_json(400, {"ok": False, "reason": "not on that platform"}, self.cors())
+            plat = ",".join(p for p in analysis.PLATFORMS if p in asked)
         return self.send_json(200, {"ok": True, "client_platforms": db.set_client_platform(sel["id"], code, plat)}, self.cors())
 
     def _status_target(self, b):

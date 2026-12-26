@@ -3453,11 +3453,11 @@
       o.assigned = base.assigned; o.available = base.available; o.platforms = base.platforms;
       return o;
     }
-    // "Both": two scores side by side, no combined number.
+    // Several platforms picked: their scores side by side, no combined number. "Both" is the older way to say all of them.
     function bothOf(code) {
-      var base = rawScore(code);
-      if (!base || pickOf(code) !== "Both" || !base.platforms) return null;
-      var list = Object.keys(base.platforms).sort().map(function (pl) { return withBase(base, base.platforms[pl]); });
+      var base = rawScore(code), pick = pickOf(code);
+      if (!base || !base.platforms || (pick !== "Both" && pick.indexOf(",") === -1)) return null;
+      var list = Object.keys(base.platforms).sort().filter(function (pl) { return pick === "Both" || pick.split(",").indexOf(pl) !== -1; }).map(function (pl) { return withBase(base, base.platforms[pl]); });
       return list.length > 1 ? list : null;
     }
     function scoreOf(code) {
@@ -3469,37 +3469,46 @@
       if (both) return both.reduce(function (a, b) { return (b.score < a.score ? b : a); });   // ranked by the weaker
       return base;
     }
-    // Where the creator will post (Bido, 2026-12-26): Instagram, TikTok or both, picked on the card. The per-post figure
-    // follows the pick; "Both" is one post on each, added up. Nothing picked: their strongest platform, as before.
+    // Where the creator will post (Bido, 2026-12-26): any mix of the platforms they are on, picked on the card. The per-post
+    // figure follows: one post on each picked platform, added up. Nothing picked: their strongest platform, as before.
+    var PLAT_ORDER = ["Instagram", "TikTok", "Snapchat", "YouTube", "X", "Facebook"];
     function platFigures(code) { return (CURATED && CURATED.byPlatform && CURATED.byPlatform[code]) || {}; }
+    function platsOf(code) { var P = platFigures(code); return PLAT_ORDER.filter(function (p) { return P[p]; }); }
+    function picksOf(code) {
+      var pick = pickOf(code), on = platsOf(code);
+      var want = pick === "Both" ? ["Instagram", "TikTok"] : pick ? pick.split(",") : [];
+      return on.filter(function (p) { return want.indexOf(p) !== -1; });
+    }
     function perPost(code) {
       if (!CURATED) return null;
-      var src = CURATED.metric === "engagement" ? CURATED.engagement : CURATED.reach, P = platFigures(code), pick = pickOf(code);
-      var list = Object.keys(P).sort();
-      if (pick && P[pick]) return P[pick];
-      if (pick === "Both" && list.length) return list.reduce(function (t, p) { return [t[0] + P[p][0], t[1] + P[p][1], t[2] || P[p][2]]; }, [0, 0, false]);
+      var src = CURATED.metric === "engagement" ? CURATED.engagement : CURATED.reach, P = platFigures(code), list = picksOf(code);
+      if (list.length) {
+        var known = list.filter(function (p) { return P[p][1] > 0; });      // an account with no numbers adds nothing
+        return known.length ? known.reduce(function (t, p) { return [t[0] + P[p][0], t[1] + P[p][1], t[2] || P[p][2]]; }, [0, 0, false]) : [0, 0, true];
+      }
       return (src && src[code]) || null;
     }
     // views only, and only counted ones: what the views sort and filter read
     function viewsOf(code) {
-      var P = platFigures(code), pick = pickOf(code), v = factsOf(code).v || 0;
-      if (CURATED && CURATED.metric !== "engagement" && pick && (P[pick] || (pick === "Both" && Object.keys(P).length))) { var r = perPost(code); return r && !r[2] ? r[0] : 0; }
+      var v = factsOf(code).v || 0;
+      if (CURATED && CURATED.metric !== "engagement" && picksOf(code).length) { var r = perPost(code); return r && !r[2] ? r[0] : 0; }
       if (!v && CURATED && CURATED.reach && CURATED.reach[code] && !CURATED.reach[code][2]) v = CURATED.reach[code][0];
       return v;
     }
+    var platSaves = Promise.resolve();       // one save at a time: quick presses arrive in the order they were made
     function savePlatform(code, pl) {
       var before = CURATED && (CURATED.clientPlatforms || {})[code];
       if (CURATED && CURATED.token) {
         CURATED.clientPlatforms = CURATED.clientPlatforms || {};
         CURATED.clientPlatforms[code] = pl;
-        fetch(CFG.api + "/api/selection/platform", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token: CURATED.token, code: code, platform: pl }) })
-          .then(function (r) { return r.ok ? r.json() : null; })
-          .then(function (b) {
-            if (b && b.ok) { CURATED.clientPlatforms = b.client_platforms || CURATED.clientPlatforms; return; }
-            CURATED.clientPlatforms[code] = before || ""; render();      // not saved: show what is really stored
-          })
-          .catch(function () { CURATED.clientPlatforms[code] = before || ""; render(); });
+        var undo = function () { if (CURATED.clientPlatforms[code] === pl) { CURATED.clientPlatforms[code] = before || ""; render(); } };   // not saved: show what is stored
+        platSaves = platSaves.then(function () {
+          return fetch(CFG.api + "/api/selection/platform", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ token: CURATED.token, code: code, platform: pl }) })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (b) { if (!b || !b.ok) undo(); })
+            .catch(undo);
+        });
       } else {
         LOCAL_PLAT[code] = pl;
         try { localStorage.setItem(PLAT_KEY, JSON.stringify(LOCAL_PLAT)); } catch (e) { /* private mode */ }
@@ -3598,21 +3607,38 @@
     function renderPlat(card) {
       var base = rawScore(card.dataset.code), body = card.querySelector(".cat-card__body");
       var box = card.querySelector(".cat-plat");
-      var P = platFigures(card.dataset.code), pub = Object.keys(P).length > 1;
-      var have = pub ? Object.keys(P).sort() : base && base.platforms ? Object.keys(base.platforms).sort() : [];
+      var on = platsOf(card.dataset.code), pub = on.length > 0;
+      if (body && pub) return renderPost(card, body, box, on);
+      var have = base && base.platforms ? Object.keys(base.platforms).sort() : [];
       if (!body || have.length < 2) { if (box) box.remove(); return; }
-      var shown = pickOf(card.dataset.code) || (pub ? "" : scoreOf(card.dataset.code).platform);
+      var shown = pickOf(card.dataset.code) || scoreOf(card.dataset.code).platform;
       if (!box) {
         box = document.createElement("div");
         box.setAttribute("data-noselect", ""); box.setAttribute("role", "group");
         body.insertBefore(box, body.firstChild);
       }
-      box.className = "cat-plat" + (pub ? " cat-plat--pub" : "");
-      box.setAttribute("aria-label", pub ? "Where this creator will post" : "Platform this creator is scored on");
+      box.className = "cat-plat";
+      box.setAttribute("aria-label", "Platform this creator is scored on");
       var may = mayEdit() && !CURATED.isPublic;
-      setIH(box, '<span class="cat-plat__label">' + (pub ? "Post on" : "Score on") + "</span>" + have.concat(["Both"]).map(function (pl) {
+      setIH(box, '<span class="cat-plat__label">' + "Score on</span>" + have.concat(["Both"]).map(function (pl) {
         return '<button type="button" data-plat="' + esc(pl) + '" aria-pressed="' + (pl === shown) + '"' + (may ? "" : ' disabled title="Only the selection’s owner can change this"') + ">" + esc(pl) + "</button>";
       }).join(""));
+    }
+    // "Post on": one icon per platform the creator is on. Each switches on or off; the last button takes them all.
+    function renderPost(card, body, box, on) {
+      var code = card.dataset.code, picked = on.length === 1 ? on : picksOf(code), P = platFigures(code), may = mayEdit() && !CURATED.isPublic;
+      if (!box) {
+        box = document.createElement("div");
+        box.setAttribute("data-noselect", ""); box.setAttribute("role", "group");
+        body.insertBefore(box, body.firstChild);
+      }
+      box.className = "cat-plat cat-plat--pub";
+      box.setAttribute("aria-label", "Where this creator will post");
+      var off = on.length === 1 ? ' disabled' : may ? "" : ' disabled title="Only the selection’s owner can change this"';
+      setIH(box, '<span class="cat-plat__label">Post on</span>' + on.map(function (pl) {
+        var tip = on.length === 1 ? pl + " only" : pl + (P[pl][1] > 0 ? "" : " (no views yet)");
+        return '<button type="button" class="cat-plat__ic" data-plat="' + esc(pl) + '" aria-label="' + esc(pl) + '" aria-pressed="' + (picked.indexOf(pl) !== -1) + '"' + (off || "") + (/title=/.test(off) ? "" : ' title="' + esc(tip) + '"') + ">" + ICONS[pl] + "</button>";
+      }).join("") + (on.length > 1 ? '<button type="button" class="cat-plat__all" data-plat="All" aria-pressed="' + (picked.length === on.length) + '"' + off + ">" + (on.length === 2 ? "Both" : "All") + "</button>" : ""));
     }
     window.addEventListener("scroll", hideTip, { passive: true });
 
@@ -3916,16 +3942,17 @@
     function renderPerPost(card) {
       var meta = card.querySelector(".cat-card__meta");
       if (!meta || !CURATED) return;
-      var eng = CURATED.metric === "engagement", code = card.dataset.code, P = platFigures(code), pick = pickOf(code);
+      var eng = CURATED.metric === "engagement", code = card.dataset.code, P = platFigures(code), picks = picksOf(code), all = platsOf(code).length;
       var r = perPost(code), li = meta.querySelector(".sel-vpp");
       if (!r) { if (li) li.remove(); return; }
       if (!li) { li = document.createElement("li"); li.className = "sel-vpp"; meta.appendChild(li); }
       var unit = eng ? "engagements (likes + comments)" : "views";
-      li.title = r[2] ? "Estimated from followers: no " + unit + " numbers yet" : "Typical " + unit + " per post; best recent post " + compact(r[1]);
-      var both = pick === "Both" && Object.keys(P).length > 1;
+      var none = !(r[1] > 0);
+      li.title = none ? "No " + unit + " numbers yet" : r[2] ? "Estimated from followers: no " + unit + " numbers yet" : "Typical " + unit + " per post; best recent post " + compact(r[1]);
+      var both = picks.length > 1, where = all < 2 || !picks.length ? "" : !both ? picks[0] : picks.length < all ? picks.length + " platforms" : all === 2 ? "Both" : "All";
       li.classList.toggle("sel-vpp--both", both);
-      setIH(li, "<span>" + (eng ? "Eng. / post" : "Views / post") + (P[pick] && Object.keys(P).length > 1 ? " · " + esc(pick) : both ? " · Both" : "") + "</span><strong><b>" + (r[2] ? "~" : "") + compact(r[0]) + "</b></strong>" +
-        (both ? '<small class="sel-vpp__split">' + Object.keys(P).sort().map(function (p) { return esc(p) + " " + (P[p][2] ? "~" : "") + compact(P[p][0]); }).join(" + ") + "</small>" : ""));
+      setIH(li, "<span>" + (eng ? "Eng. / post" : "Views / post") + (where ? " · " + esc(where) : "") + "</span><strong><b>" + (none ? "–" : (r[2] ? "~" : "") + compact(r[0])) + "</b></strong>" +
+        (both ? '<small class="sel-vpp__split">' + picks.map(function (p) { return esc(p) + " " + (P[p][1] > 0 ? (P[p][2] ? "~" : "") + compact(P[p][0]) : "no views yet"); }).join(" + ") + "</small>" : ""));
     }
     function renderStatus(card) {
       renderPerPost(card);
@@ -4937,8 +4964,16 @@
       if (pb) {
         e.preventDefault(); e.stopPropagation();
         if (!mayEdit()) return;
-        // pressing the chosen platform again clears the choice
-        savePlatform(pb.closest(".cat-card").dataset.code, pb.getAttribute("aria-pressed") === "true" && pb.closest(".cat-plat--pub") ? "" : pb.getAttribute("data-plat"));
+        var pc = pb.closest(".cat-card").dataset.code, pl = pb.getAttribute("data-plat");
+        if (pb.closest(".cat-plat--pub")) {       // icons switch on and off; "All" takes every one, or clears them
+          var on = platsOf(pc), cur = picksOf(pc);
+          pl = (pl === "All" ? (cur.length === on.length ? [] : on)
+            : on.filter(function (p) { return (cur.indexOf(p) !== -1) !== (p === pl); })).join(",");
+        }
+        savePlatform(pc, pl);
+        // the buttons were redrawn: keep the keyboard where it was
+        var again = document.querySelector('.cat-card[data-code="' + pc + '"] [data-plat="' + pb.getAttribute("data-plat") + '"]');
+        if (again && document.activeElement !== again) again.focus({ preventScroll: true });
         return;
       }
       var card = e.target.closest && e.target.closest(".cat-card");

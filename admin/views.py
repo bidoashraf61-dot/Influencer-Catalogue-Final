@@ -2469,7 +2469,7 @@ def _fit_card(code, c, shot, v, tags, fit_mod, client_tags=(), live=None, assign
             "<div><label>Role in the campaign</label><div class='vd-roles'>" + ticks + "</div></div></div>"
             "<label>Platform this creator will deliver on (the score is read from it)</label>"
             "<select name='plat_assign' class='vd-plat'>" + _plat_options(live, assigned) + "</select>"
-            + ("<div class='muted' style='margin-top:4px'>The client chose: <b>" + e(client_pick) + "</b></div>" if client_pick else "")
+            + ("<div class='muted' style='margin-top:4px'>The client chose: <b>" + e(client_pick.replace(",", " + ")) + "</b></div>" if client_pick else "")
             + "<input type='hidden' name='roles' class='vd-roles-in' value=\"" + e(",".join(roles)) + "\">"
             "<label>Why — the client reads this</label>"
             "<input name='reason' class='vd-reason' value=\"" + e(v.get("reason") or "") + "\" maxlength='160' "
