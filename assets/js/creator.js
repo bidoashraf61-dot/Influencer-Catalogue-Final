@@ -74,8 +74,10 @@
         var i = w.length > 2 || w === "uk" ? low.indexOf(" " + w + " ") : -1; if (i !== -1 && i < at) { at = i; cc = c; }
       }); });
     }
-    return { text: text, flag: cc ? flag(cc) : "" };
+    return { text: text, cc: cc, flag: cc ? flag(cc) : "" };
   }
+  // the market a creator is compared in: the country whose flag the page shows
+  function marketOf(a) { return placeOf(a && a.location).cc || placeOf(D && D.creator && D.creator.city).cc; }
   function placeHtml(raw) { var w = placeOf(raw); return w.text ? '<span class="pp-place">' + w.flag + esc(w.text) + "</span>" : ""; }
   function landFlag(r) { var cc = r.code || landCode(r.name); return cc ? flag(cc) : ""; }
 
@@ -180,10 +182,30 @@
       [1e5, "50K–100K", 3.53, 7.05, 7.88, 12.61], [5e5, "100K–500K", 3.33, 6.65, 7.42, 11.87], [1e6, "500K–1M", 3.25, 6.49, 7.23, 11.57],
       [Infinity, "1M+", 3.33, 6.66, 7.38, 11.81]] }
   };
+  /* Saudi Arabia, the UAE and Egypt have their own lines: creators based there, same platform and size, middle half of
+     them = typical, top quarter = strong, bottom quarter = low (Bido 2026-12-26). Each row: up to this many followers, its
+     name, the low line, the strong line. How they were worked out is in admin/tests/test_creator_labels.py. Every other
+     country keeps the world lines above. */
+  var MARKET_ER = {
+    SA: { name: "Saudi",
+      instagram: [[1e4, "1K–10K", 0.2, 2.6], [5e4, "10K–50K", 0.15, 2.22], [1e5, "50K–100K", 0.08, 1.94], [5e5, "100K–500K", 0.11, 1.6], [1e6, "500K–1M", 0.07, 1.0], [Infinity, "1M+", 0.06, 1.08]],
+      tiktok: [[1e4, "1K–10K", 3.4, 9.2], [5e4, "10K–50K", 2.9, 10.8], [1e5, "50K–100K", 2.5, 7.6], [5e5, "100K–500K", 2.4, 6.6], [1e6, "500K–1M", 2.9, 7.4], [Infinity, "1M+", 2.9, 7.3]] },
+    AE: { name: "UAE",
+      instagram: [[1e4, "1K–10K", 0.95, 3.85], [5e4, "10K–50K", 0.41, 3.28], [1e5, "50K–100K", 0.25, 2.25], [5e5, "100K–500K", 0.32, 2.08], [1e6, "500K–1M", 0.35, 1.9], [Infinity, "1M+", 0.45, 1.69]],
+      tiktok: [[1e4, "1K–10K", 4.9, 12.7], [5e4, "10K–50K", 4.8, 15.0], [1e5, "50K–100K", 4.7, 17.1], [5e5, "100K–500K", 4.1, 12.1], [1e6, "500K–1M", 4.5, 13.3], [Infinity, "1M+", 4.1, 9.9]] },
+    EG: { name: "Egyptian",
+      instagram: [[1e4, "1K–10K", 0.49, 3.85], [5e4, "10K–50K", 0.36, 2.67], [1e5, "50K–100K", 0.28, 2.36], [5e5, "100K–500K", 0.3, 2.08], [1e6, "500K–1M", 0.32, 1.68], [Infinity, "1M+", 0.37, 1.46]],
+      tiktok: [[1e4, "1K–10K", 2.9, 12.0], [5e4, "10K–50K", 5.5, 20.5], [1e5, "50K–100K", 5.3, 18.8], [5e5, "100K–500K", 4.0, 13.0], [1e6, "500K–1M", 3.1, 10.7], [Infinity, "1M+", 3.1, 9.1]] }
+  };
   // null when there is nothing fair to compare with: another platform, under 1K followers, or an Instagram rate measured on views
-  function erGuide(f, plat, basis) {
+  function erGuide(f, plat, basis, cc) {
     var g = ER_GUIDE[String(plat || "").toLowerCase()];
     if (!g || !(f >= 1e3) || (g.name === "Instagram" && basis === "views")) return null;
+    var m = Object.prototype.hasOwnProperty.call(MARKET_ER, cc || "") ? MARKET_ER[cc] : null;
+    if (m) {
+      var q = m[g.name.toLowerCase()].filter(function (x) { return f < x[0]; })[0], dp = g.name === "TikTok" ? 1 : 2;
+      return { name: m.name + " " + g.name + " creators", size: q[1], low: q[2], a: q[2], b: q[3], strong: q[3], typical: q[2].toFixed(dp) + "–" + q[3].toFixed(dp) + "%" };
+    }
     var w = g.rows.filter(function (x) { return f < x[0]; })[0];
     return { name: g.name, size: w[1], low: w[2], a: w[3], b: w[4], strong: w[5],
              typical: w[3] === w[4] ? w[3].toFixed(2) + "%" : w[3].toFixed(1) + "–" + w[4].toFixed(1) + "%" };
@@ -223,7 +245,7 @@
     "h2|Popular hashtags & mentions": "The hashtags and accounts the creator uses most in recent posts.",
     "Followers": "Total followers on the account on the date of the report. The small % is the recent change.",
     "Avg. likes": "Average likes per post over the creator's recent posts. \u201cHidden\u201d means the creator hides like counts on Instagram.",
-    "Engagement rate": "How much people react to a post. On Instagram: likes plus comments, divided by followers. On TikTok: reactions divided by views. The line under it shows what is typical for this platform and creator size.",
+    "Engagement rate": "How much people react to a post. On Instagram: likes plus comments, divided by followers. On TikTok: reactions divided by views. The line under it shows what is typical for creators of this size on this platform: in Saudi Arabia, the UAE and Egypt, compared with creators based in the same country; elsewhere, worldwide.",
     "Fake followers": "Share of followers flagged as bots, inactive or suspicious accounts. The rest are real people.",
     "Fake likers": "Share of the people liking posts that are flagged as bots or suspicious accounts.",
     "Audience reachability": "How many accounts the followers themselves follow. People who follow fewer than 1,000 accounts are more likely to see this creator's posts in their feed.",
@@ -549,7 +571,7 @@
     var line = [a && a.handle ? "@" + String(a.handle).replace(/^@/, "") : "", a && a.account_type ? a.account_type + " account" : ""].filter(Boolean).map(esc);
     var where = placeHtml(a && a.location && placeOf(a.location).flag ? a.location : c.city || (a && a.location)); if (where) line.push(where);
     var hl = D.gate && D.gate.state !== "unlocked" ? D.gate.headline : null;
-    var eg = a ? erGuide(a.followers || c.followers, a.platform || PLAT, a.er_basis) : null;
+    var eg = a ? erGuide(a.followers || c.followers, a.platform || PLAT, a.er_basis, marketOf(a)) : null;
     var key = hl ? [] : a ? [
       ["Followers", num(a.followers || c.followers), delta(a.followers_change_pct)],
       ["Avg. likes", a.likes_hidden ? "Hidden" : num(a.avg_likes), delta(a.avg_likes_change_pct)],
@@ -712,14 +734,14 @@
   function freeStrip(g) {
     var hl = g.headline || {};
     var plats = (hl.platforms || []).map(function (p) { return '<span class="pp-free__pm" title="' + esc(p) + '">' + icon(p) + "</span>"; }).join("");
-    var eg = erGuide(hl.er_followers || hl.followers, hl.er_platform || PLAT || (hl.platforms || [])[0], hl.er_basis);
+    var eg = erGuide(hl.er_followers || hl.followers, hl.er_platform || PLAT || (hl.platforms || [])[0], hl.er_basis, marketOf(hl));
     return '<section class="pp-free" aria-label="Headline numbers"><dl>' +
       "<div><dt>Followers</dt><dd>" + (hl.followers ? num(hl.followers) : "—") + "</dd></div>" +
       '<div><dt>Platforms</dt><dd><span class="pp-free__pms">' + (plats || "—") + "</span></dd></div>" +
       "<div><dt>Avg views</dt><dd>" + (hl.avg_views != null ? num(hl.avg_views) : "—") + "</dd></div>" +
       "<div><dt>Engagement</dt><dd>" + (hl.er != null ? (+hl.er).toFixed(1) + "%" + erTag(hl.er, eg) : "—") + "</dd></div></dl>" +
       '<p class="pp-free__note">From public profile data' + (hl.updated ? ", " + esc(day(hl.updated)) : "") + "." +
-      (eg && hl.er != null ? " Typical engagement for " + eg.name + ", " + eg.size + " followers: " + eg.typical + " (" + esc(eg.src) + ")." : "") + "</p></section>";
+      (eg && hl.er != null ? " Typical engagement for " + eg.name + ", " + eg.size + " followers: " + eg.typical + "." : "") + "</p></section>";
   }
   /* The locked page is the real analysis page: the same sections, cards and
      tabs, in the same order, drawn by the same functions from the SAMPLE
@@ -1168,7 +1190,7 @@
     function tag(list, map) { if (R) list.forEach(function (x) { x.ref = R[map[x.label]]; }); return list; }
     var M = { "Estimated impressions": "impressions", "Estimated reach": "reach", "Average views": "views", "Average likes": "likes",
               "Average comments": "comments", "Average reel plays": "views", "Average shares": "shares" };
-    list.push({ label: "All content", html: erBlock(a.er, a.er_note, "Engagement rate", erGuide(a.followers || (D.creator && D.creator.followers), a.platform || PLAT, a.er_basis)) + (R ? scaled(tag(all, M), "#5b4bd6") : rows(all, "#5b4bd6")) });
+    list.push({ label: "All content", html: erBlock(a.er, a.er_note, "Engagement rate", erGuide(a.followers || (D.creator && D.creator.followers), a.platform || PLAT, a.er_basis, marketOf(a))) + (R ? scaled(tag(all, M), "#5b4bd6") : rows(all, "#5b4bd6")) });
     var reels = [];
     if (a.avg_reel_plays != null) reels.push({ label: "Average reel plays", v: a.avg_reel_plays, text: num(a.avg_reel_plays) });
     if (a.avg_reel_likes != null) reels.push({ label: "Average likes", v: a.avg_reel_likes, text: num(a.avg_reel_likes) });
