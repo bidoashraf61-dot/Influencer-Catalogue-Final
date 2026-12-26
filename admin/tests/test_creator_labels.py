@@ -1,0 +1,55 @@
+"""The words beside a creator's numbers must agree with the marks on the bar, and no data source is named (Bido 2026-12-26).
+
+Where the engagement lines in creator.js come from (kept here, not in the served file):
+  Instagram: IQFluence, Sept 2026 (25th percentile, median, 75th percentile)
+  https://iqfluence.io/public/industry-reports/influencer-engagement-rate-benchmarks-2026-what-good-looks-like-across-different-creators
+  TikTok: Click Analytic, Oct 2026 (half the typical low end, typical range, "very good" line; 50K-100K uses 1.6 x)
+  https://www.clickanalytic.com/blog/what-is-a-good-tiktok-engagement-rate/
+"""
+import json
+import re
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+
+JS = (Path(__file__).resolve().parents[2] / "assets/js/creator.js").read_text()
+
+
+def func(name):
+    return re.search(r"^  function %s\(.*?(?:\}$|^  \})" % name, JS, re.S | re.M).group(0)
+
+
+class CreatorLabels(unittest.TestCase):
+    def test_no_source_named(self):
+        self.assertIsNone(re.search(r"modash|iqfluence|click ?analytic|hypeauditor|apify|Source:", JS, re.I))
+
+    def test_key_facts_sit_under_the_cover(self):
+        story = JS[JS.index("  function renderStory(a) {"):JS.index('at.insertAdjacentElement("afterend", box);')]
+        self.assertIn('var at = $("pp-id");', story)
+        self.assertNotIn("pp-plat", story)
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_words_agree_with_the_marks(self):
+        guide = re.search(r"^  var ER_GUIDE = \{.*?^  \};", JS, re.S | re.M).group(0)
+        size = re.search(r"^  var SIZE_ER = .*?;$", JS, re.M).group(0)
+        code = "\n".join([guide, size] + [func(n) for n in ("erGuide", "erWord", "refWord", "refs")]) + """
+        var bad = [], n = 0;
+        [1200, 7e3, 3e4, 7e4, 159e3, 7e5, 3e6].forEach(function (f) {
+          ["instagram", "tiktok"].forEach(function (p) {
+            var g = erGuide(f, p, "");
+            for (var v = 0; v < 30; v += 0.01) { n++; var w = erWord(v, g);
+              if ((v > g.b) !== (w === "above" || w === "good") && !(g.a === g.b && v === g.b)) bad.push([p, f, v, w]);
+              if ((v >= g.strong) !== (w === "good")) bad.push([p, f, v, w]); } });
+          var R = refs(f);
+          Object.keys(R).forEach(function (k) { for (var i = 0; i < 300; i++) { n++; var v = R[k][0] * i / 100, w = refWord(v, R[k]);
+            if ((v >= R[k][1]) !== (w === "above" || w === "good") || (v >= R[k][0]) !== (w === "good")) bad.push([k, f, v, w]); } });
+        });
+        console.log(JSON.stringify({ n: n, bad: bad.slice(0, 5) }));"""
+        out = json.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True).stdout)
+        self.assertGreater(out["n"], 10000)
+        self.assertEqual(out["bad"], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

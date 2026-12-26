@@ -138,22 +138,19 @@
     if (v == null || !pair) return null;
     return lower ? (v <= pair[0] ? "good" : v <= pair[1] ? "moderate" : "low") : (v >= pair[0] ? "good" : v >= pair[1] ? "moderate" : "low");
   }
-  var VWORD = { good: "Strong", moderate: "Fair", low: "Low" }, VWORD_LOW = { good: "Healthy", moderate: "Watch", low: "High" };
+  var VWORD = { good: "Strong", above: "Above typical", typical: "Typical", below: "Below typical", moderate: "Fair", low: "Low" }, VWORD_LOW = { good: "Healthy", moderate: "Watch", low: "High" };
   function tagFor(g, why, lower) {
     return g ? ' <span class="pp-sig pp-sig--' + g + '" title="' + esc(why) + '">' + (lower ? VWORD_LOW : VWORD)[g] + "</span>" : "";
   }
   /* Engagement against published benchmarks, by platform and creator size (Bido 2026-12-26). Each row: up to this many
      followers, its name, the low line, the typical range, the strong line. Neither Meta nor TikTok publishes one by size.
-     Instagram, (likes + comments) / followers: IQFluence, Sept 2026 — 25th percentile, median, 75th percentile.
-     https://iqfluence.io/public/industry-reports/influencer-engagement-rate-benchmarks-2026-what-good-looks-like-across-different-creators
-     TikTok, engagement / views: Click Analytic, Oct 2026 — half the typical low end, typical range, "very good" line.
-     https://www.clickanalytic.com/blog/what-is-a-good-tiktok-engagement-rate/
-     (50K-100K has no published "very good" line; it follows the 1.6 x the source uses in every other row.) */
+     Instagram is (likes + comments) / followers; TikTok is engagement / views. No source is named on the page or in this file
+     (Bido 2026-12-26); where the lines come from is written in admin/tests/test_creator_labels.py. */
   var ER_GUIDE = {
-    instagram: { name: "Instagram", src: "IQFluence, Sept 2026", rows: [
+    instagram: { name: "Instagram", rows: [
       [1e4, "1K–10K", 1.03, 2.79, 2.79, 6.62], [1e5, "10K–100K", 0.28, 0.97, 0.97, 3.20], [5e5, "100K–500K", 0.24, 0.87, 0.87, 2.72],
       [1e6, "500K–1M", 0.27, 0.89, 0.89, 2.55], [Infinity, "1M+", 0.28, 0.83, 0.83, 2.24]] },
-    tiktok: { name: "TikTok", src: "Click Analytic, Oct 2026", rows: [
+    tiktok: { name: "TikTok", rows: [
       [5e3, "1K–5K", 5.98, 11.95, 13.40, 21.44], [1e4, "5K–10K", 5.15, 10.30, 11.67, 18.67], [5e4, "10K–50K", 4.06, 8.12, 9.13, 14.61],
       [1e5, "50K–100K", 3.53, 7.05, 7.88, 12.61], [5e5, "100K–500K", 3.33, 6.65, 7.42, 11.87], [1e6, "500K–1M", 3.25, 6.49, 7.23, 11.57],
       [Infinity, "1M+", 3.33, 6.66, 7.38, 11.81]] }
@@ -163,18 +160,21 @@
     var g = ER_GUIDE[String(plat || "").toLowerCase()];
     if (!g || !(f >= 1e3) || (g.name === "Instagram" && basis === "views")) return null;
     var w = g.rows.filter(function (x) { return f < x[0]; })[0];
-    return { name: g.name, src: g.src, size: w[1], low: w[2], a: w[3], b: w[4], strong: w[5],
+    return { name: g.name, size: w[1], low: w[2], a: w[3], b: w[4], strong: w[5],
              typical: w[3] === w[4] ? w[3].toFixed(2) + "%" : w[3].toFixed(1) + "–" + w[4].toFixed(1) + "%" };
   }
+  // the word must agree with the scale: past the typical mark is never "Fair" (Bido 2026-12-26)
+  function erWord(v, g) { return v >= g.strong ? "good" : v > g.b || (g.a === g.b && v >= g.b) ? "above" : v >= g.a ? "typical" : v >= g.low ? "moderate" : "low"; }
+  function refWord(v, ref) { return v >= ref[0] ? "good" : v >= ref[1] ? "above" : "below"; }
   function erTag(v, g) {
-    return g && v != null ? tagFor(verdict(v, [g.strong, g.low]), "Strong from " + g.strong + "%, low under " + g.low + "%. Typical for " + g.name + ", " + g.size + " followers: " + g.typical + ". Source: " + g.src) : "";
+    return g && v != null ? tagFor(erWord(v, g), "Strong from " + g.strong + "%, low under " + g.low + "%. Typical for " + g.name + ", " + g.size + " followers: " + g.typical) : "";
   }
   // the scale under the rate: the grey band is what is typical, the black mark is this creator
   function erScale(v, g) {
     if (!g || v == null) return "";
     var top = Math.max(g.strong, v) * 1.12, at = function (x) { return (Math.max(0, x) / top * 100).toFixed(1); };
     return '<div class="pp-erg"><div class="pp-erg__bar" role="img" aria-label="' + esc("This creator " + pct2(v) + ", typical " + g.typical) + '"><i style="left:' + at(g.a === g.b ? g.a * .9 : g.a) + "%;width:" + at(g.a === g.b ? g.a * .2 : g.b - g.a) + '%"></i><b style="left:' + at(v) + '%"></b></div>'
-      + "<p>Typical for " + g.name + ", " + g.size + " followers: <strong>" + g.typical + "</strong></p><small>Source: " + esc(g.src) + "</small></div>";
+      + "<p>Typical for " + g.name + ", " + g.size + " followers: <strong>" + g.typical + "</strong></p></div>";
   }
   function fakeTag(v, key) {
     var pair = bench(key); if (!pair) return "";
@@ -415,7 +415,7 @@
     box.innerHTML = '<h2 class="pp-story__h">Key facts</h2><div class="pp-facts" data-n="' + cards.length + '">' + cards.map(function (o) {
       return '<a class="pp-fact" href="#' + o.sec + '" data-sec="' + o.sec + '"><strong>' + esc(o.t) + '</strong><span class="pp-fact__top"><b class="pp-fact__fig">' + esc(o.fig) + '</b><span class="pp-fact__say">' + esc(o.head) + '</span></span><span class="pp-fact__data">' + o.art + "</span></a>";
     }).join("") + "</div>";
-    var at = $("pp-plat") && !$("pp-plat").hidden ? $("pp-plat") : $("pp-id");
+    var at = $("pp-id");   // always under the cover: the platform buttons sit above it (Bido 2026-12-26)
     var band = $("pp-gate-band"); if (band && band.previousElementSibling === $("pp-id")) at = band;
     at.insertAdjacentElement("afterend", box);
     box.addEventListener("click", function (e) {
@@ -532,7 +532,9 @@
     var bioLines = a && a.bio ? (a.bio_ai ? [shortBio(a.bio)] : String(a.bio).split("\n")) : [];
     // An Arabic bio reads from the right as a whole; each line still keeps its own word order (Bido 2026-12-22).
     var rtl = (bioLines.join("").match(/[\u0621-\u064a]/g) || []).length > (bioLines.join("").match(/[A-Za-z]/g) || []).length;
-    var bio = bioLines.length ? '<div class="pp-bio"' + (rtl ? ' dir="rtl" lang="ar"' : "") + ">" + (a.bio_ai ? '<p class="pp-bio__tag">AI summary</p>' : "") + bioLines.map(function (l) { return "<p>" + esc(l) + "</p>"; }).join("") + "</div>" : "";
+    // Its own heading, then the creator's words in one plain paragraph; the licence badge stands by the name, not here (Bido 2026-12-26).
+    var bio = bioLines.join("").trim() ? '<div class="pp-bio"><h2 class="pp-bio__h">Bio' + (a.bio_ai ? " <small>AI summary</small>" : "") + '</h2><div class="pp-bio__text"' + (rtl ? ' dir="rtl" lang="ar"' : "") + ">"
+      + bioLines.map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) { return '<bdi>' + esc(l) + "</bdi>"; }).join(" · ") + "</div></div>" : "";
     $("pp-id").innerHTML = '<div class="pp-photo">' + (src ? '<img src="' + esc(src) + '" alt="' + esc(c.name) + '" data-fallback="' + esc(c.code.split("-").pop()) + '">'
       : '<span class="pp-photo__none">' + esc(c.code.split("-").pop()) + "</span>") + (handles ? '<div class="pp-handles">' + handles + "</div>" : "") + "</div>"
       + '<div class="pp-fields">'
@@ -549,6 +551,7 @@
       + "</div>"
       // Helvi Select stands on the cover's floor beside the creator (the report's character, Bido 2026-11-03)
       + '<img class="pp-char" src="../assets/brand/modules/helvi-select-lean-420.webp" srcset="../assets/brand/modules/helvi-select-lean-420.webp 1x, ../assets/brand/modules/helvi-select-lean-840.webp 2x" width="282" height="420" alt="">';
+    if (window.hvMaw && bioLines.some(function (l) { return window.hvMaw.bio(l); })) window.hvMaw.mark($("pp-id").querySelector(".pp-name"));
     // a photo that fails to load becomes the creator's number tile, never an empty corner beside the character
     var ph = $("pp-id").querySelector(".pp-photo img[data-fallback]");
     if (ph) {
@@ -811,9 +814,10 @@
   function scaled(items, colour) {
     return '<div class="pp-rows">' + items.map(function (r) {
       if (!r.ref || r.v == null || r.text === "Hidden") return '<div class="pp-row"><span>' + r.label + '</span><i class="pp-row__bar"></i><strong>' + r.text + "</strong></div>";
-      var strong = r.ref[0], typ = r.ref[1], w = Math.min(100, r.v / strong * 100), g = r.v >= strong ? "good" : r.v >= typ ? "ok" : "low";
-      return '<div class="pp-row"><span>' + r.label + '</span><i class="pp-row__bar pp-row__bar--ref" title="Compared with a strong result for creators this size: typical ' + num(typ) + ", strong " + num(strong) + '"><b class="' + g + '" style="width:' + Math.max(2, w).toFixed(1) + "%" + (colour ? ";background:" + colour : "") + '"></b><u style="left:' + (typ / strong * 100).toFixed(1) + '%"></u></i><strong>' + r.text + tagFor(g === "ok" ? "moderate" : g, "Compared with a strong result for creators this size — HelloVoice benchmark") + "</strong></div>";
-    }).join("") + '<p class="pp-rows__key">Each bar is compared with a strong result for creators this size · the tick is typical</p></div>';
+      // the bar runs a little past the strong line, so both marks can be seen: thin = typical, thick = strong
+      var strong = r.ref[0], typ = r.ref[1], top = strong * 1.25, g = refWord(r.v, r.ref), at = function (x) { return Math.min(100, x / top * 100).toFixed(1); };
+      return '<div class="pp-row"><span>' + r.label + '</span><i class="pp-row__bar pp-row__bar--ref" title="For creators this size: typical ' + num(typ) + ", strong " + num(strong) + '"><b class="' + g + '" style="width:' + Math.max(2, at(r.v)) + "%" + (colour ? ";background:" + colour : "") + '"></b><u style="left:' + at(typ) + '%"></u><u class="is-strong" style="left:' + at(strong) + '%"></u></i><strong>' + r.text + tagFor(g, "For creators this size: typical " + num(typ) + ", strong " + num(strong)) + "</strong></div>";
+    }).join("") + '<p class="pp-rows__key"><span><i></i>Typical for creators this size</span><span><i class="is-strong"></i>Strong for creators this size</span></p></div>';
   }
   function rows(items, colour) {
     var peak = Math.max.apply(null, items.map(function (r) { return r.v || 0; }).concat([1]));
