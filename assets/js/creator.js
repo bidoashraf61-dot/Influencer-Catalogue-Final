@@ -219,7 +219,7 @@
   var TRUST = {
     "Followers": 3, "Avg. likes": 3, "Engagement rate": 3, "Followers growth": 3, "Likes growth": 3,
     "Average views": 3, "Average likes": 3, "Average comments": 3, "Average reel plays": 3, "Average shares": 3,
-    "Popular hashtags": 3, "Popular mentions": 3, "Sponsored posts": 3, "Creator brand affinity": 3, "h2|Popular posts": 3,
+    "Popular hashtags": 3, "Popular mentions": 3, "Sponsored posts": 3, "Creator brand affinity": 3, "h2|Popular posts": 3, "h2|Sponsored posts": 3,
     "Estimated impressions": 2, "Estimated reach": 2, "Fake followers": 2, "Fake likers": 2, "Audience reachability": 2,
     "Fake followers distribution": 2, "Engagement rate distribution": 2, "Gender": 2, "Age": 2, "Age by gender": 2,
     "Other countries": 2, "Location by city": 2, "Languages": 2, "Audience interests": 2, "Creator interests": 2,
@@ -293,7 +293,7 @@
     if (!a) return renderSealed(c);
     if (a.basic) return renderBasic(a);
     if (a.limited) return renderLimited(a);
-    $("pp-posts-sec").after($("pp-real-sec"));
+    $("pp-posts-sec").before($("pp-real-sec"));   // Followers above the posts (Bido 2026-12-26)
     $("pp-h-real").textContent = "Followers";
     renderPosts(a);
     renderRecent(a);
@@ -333,13 +333,13 @@
     if (cs.length) out.push({ sec: "pp-aud-sec", fig: pct(cs[0].pct, 0), head: "of the audience in " + landName(cs[0]),
       line: pct(cs[0].pct, 0) + " of the audience is in " + landName(cs[0]) + (cs[1] ? ", then " + landName(cs[1]) + " at " + pct(cs[1].pct, 0) : "")
         + (au.gender && au.gender.female != null ? "; " + pct(au.gender.female, 0) + " women." : ".") });
-    if (best) out.push({ sec: "pp-posts-sec", fig: num(best), head: bestKind + " on the best post",
-      line: "The best post here reached " + num(best) + " " + bestKind + (a.avg_views ? ", against " + num(a.avg_views) + " on an average post." : ".") });
     if (a.fake_followers_pct != null) {
       var real = Math.max(0, 100 - a.fake_followers_pct);
       out.push({ sec: "pp-real-sec", fig: Math.round(real) + "%", head: "real followers",
         line: Math.round(real) + "% of " + num(a.followers || c.followers) + " followers look like real people" + (a.fake_likers_pct != null ? "; " + pct(a.fake_likers_pct, 0) + " of likers look fake." : ".") });
     }
+    if (best) out.push({ sec: "pp-posts-sec", fig: num(best), head: bestKind + " on the best post",
+      line: "The best post here reached " + num(best) + " " + bestKind + (a.avg_views ? ", against " + num(a.avg_views) + " on an average post." : ".") });
     if (a.er != null) out.push({ sec: "pp-h-perf", fig: pct2(a.er), head: "engagement rate",
       line: "Engagement is " + pct2(a.er) + (a.avg_likes && !a.likes_hidden ? ", with about " + num(a.avg_likes) + " likes" + (a.avg_comments ? " and " + num(a.avg_comments) + " comments" : "") + " a post." : ".") });
     var brands = (a.brands || []).filter(function (b) { return b && b.logo; }), ci = a.creator_interests || [];
@@ -407,6 +407,7 @@
     ["pp-perf-tabs", "pp-aud-tabs"].forEach(function (id) { $(id).innerHTML = ""; });
     ["pp-posts-sec", "pp-net-sec", "pp-aud-sec", "pp-tags-sec"].forEach(function (id) { $(id).hidden = false; });
     var pend = ["Audience countries, age and gender", "real versus fake followers", "brand affinity"];
+    $("pp-sponsored-sec").hidden = true;
     if (a.top_posts && a.top_posts.length) renderPosts(a);
     renderRecent(a);
     renderCollab(a);
@@ -438,11 +439,11 @@
       + (what ? '<p class="pp-na__what">' + esc(what) + "</p>" : "") + "</div>";
   }
   function renderLimited(a) {
-    $("pp-posts-sec").after($("pp-real-sec"));
+    $("pp-posts-sec").before($("pp-real-sec"));   // Followers above the posts (Bido 2026-12-26)
     $("pp-h-real").textContent = "Followers";
     $("pp-posts-sec").hidden = false;
     $("pp-posts").innerHTML = naBlock("Top and sponsored posts");
-    ["pp-recent-sec", "pp-collab-sec"].forEach(function (id) { var n = $(id); if (n) n.hidden = true; });
+    ["pp-sponsored-sec", "pp-recent-sec", "pp-collab-sec"].forEach(function (id) { var n = $(id); if (n) n.hidden = true; });
     $("pp-real").innerHTML = (a.followers != null ? '<div class="pp-tiles pp-tiles--big"><div class="pp-tile"><span>Followers</span><b>' + num(a.followers) + "</b></div></div>" : "")
       + naBlock("Real and fake followers, growth");
     $("pp-real-sec").hidden = false;
@@ -659,7 +660,7 @@
      analysis the server made for this page (g.sample.analysis). Titles stay
      sharp; the contents are blurred and inert under one chip per section. */
   var LOCKED = null;                      // the gate, while the page shows sample data
-  var LOCK_BODIES = ["pp-posts", "pp-real", "pp-perf", "pp-net", "pp-aud", "pp-tags"];
+  var LOCK_BODIES = ["pp-posts", "pp-sponsored", "pp-real", "pp-perf", "pp-net", "pp-aud", "pp-tags"];
   function veilText() { return hvi("lock") + "Locked"; }
   function lockBody(el) {
     if (!LOCKED || !el || el.querySelector(":scope > .pp-lk__veil")) return;
@@ -690,7 +691,7 @@
     D.analysis = x;
     $("pp-pages").classList.add("pp-pages--locked");
     placeAudience(x);
-    $("pp-posts-sec").after($("pp-real-sec"));
+    $("pp-posts-sec").before($("pp-real-sec"));   // Followers above the posts (Bido 2026-12-26)
     $("pp-h-real").textContent = "Followers";
     renderPosts(x);
     renderReal(x);
@@ -978,21 +979,24 @@
     $("pp-collab").innerHTML = '<div class="pp-logos">' + list.map(function (b) {
       return '<span class="pp-logo pp-logo--wall" role="img" aria-label="' + esc(b.name) + '" style="background-image:url(\'' + logoSrc(b.logo) + '\');background-size:' + logoSize(b.logo_w) + '"></span>'; }).join("") + "</div>";
   }
+  /* Popular, sponsored and recent posts: three sections, one under the other (Bido 2026-12-26). */
   function renderPosts(a) {
     brandLogos(a);
     var top = a.top_posts || [], sp = a.sponsored_posts || [];
     $("pp-posts-sec").hidden = false;
-    $("pp-posts").innerHTML = (top.length || sp.length)
-      ? (top.length ? postGrid(top, false) : "") + (sp.length ? '<h3 class="pp-h3">Sponsored posts</h3>' + postGrid(sp, true) : "")
-      : '<p class="pp-missing">Not in this report.</p>';
-    if (!(D && D.sample)) LIVEPOST.watch($("pp-posts"));
-    $("pp-posts").onclick = function (e) {
-      var el = e.target.closest("[data-post]"); if (!el) return;
-      if (D && D.sample) { e.preventDefault(); return; }          // the sample has no posts to open
-      var list = el.getAttribute("data-sp") ? sp : top, p = list[+el.getAttribute("data-post")], sc = p && shortcode(p.url);
-      if (!sc && !/tiktok\.com\/@[^\/]+\/video\//.test(p.url || "")) return;      // neither platform: let the link open it
-      e.preventDefault(); openPost(p.url, sc);
-    };
+    $("pp-posts").innerHTML = top.length ? postGrid(top, false) : naBlock("Popular posts");
+    $("pp-sponsored-sec").hidden = !sp.length;
+    $("pp-sponsored").innerHTML = sp.length ? postGrid(sp, true) : "";
+    [["pp-posts", top], ["pp-sponsored", sp]].forEach(function (g) {
+      if (!(D && D.sample)) LIVEPOST.watch($(g[0]));
+      $(g[0]).onclick = function (e) {
+        var el = e.target.closest("[data-post]"); if (!el) return;
+        if (D && D.sample) { e.preventDefault(); return; }          // the sample has no posts to open
+        var p = g[1][+el.getAttribute("data-post")], sc = p && shortcode(p.url);
+        if (!sc && !/tiktok\.com\/@[^\/]+\/video\//.test(p.url || "")) return;      // neither platform: let the link open it
+        e.preventDefault(); openPost(p.url, sc);
+      };
+    });
   }
   function openPost(url, sc) {
     var tt = /tiktok\.com\/@[^\/]+\/video\/(\d+)/.exec(url || ""), src = tt
@@ -1015,7 +1019,6 @@
     if (a.followers != null) tiles.push(["Followers", num(a.followers)]);
     if (a.fake_followers_pct != null) tiles.push(["Fake followers", pct2(a.fake_followers_pct), fakeTag(a.fake_followers_pct, "fake_followers")]);
     if (a.fake_likers_pct != null) tiles.push(["Fake likers", pct2(a.fake_likers_pct), fakeTag(a.fake_likers_pct, "fake_likers")]);
-    if (!a.fake_locked && a.fake_followers_pct == null && a.fake_likers_pct == null) out += '<p class="pp-missing">Fake-follower data is not in this report.</p>';
     if (tiles.length) out += '<div class="pp-tiles pp-tiles--big">' + tiles.map(function (t) { return '<div class="pp-tile"><span>' + t[0] + "</span><b>" + t[1] + "</b>" + (t[2] || "") + "</div>"; }).join("") + "</div>";
     if (a.fake_locked) {
       /* locked by HelloVoice: placeholders only, the real figures are never sent */
@@ -1035,6 +1038,12 @@
     var gl = (a.growth || []).filter(function (x) { return x.avg_likes != null; });
     if (gl.length >= 2) cards.push('<div class="pp-card"><h3 class="pp-h3">Likes growth</h3>' + chart(gl, "avg_likes", "#ff691e", "#fff1e8") + "</div>");
     if (cards.length) out += '<div class="pp-two">' + cards.join("") + "</div>";
+    // Parts this report does not carry: one blurred, locked block that names them (Bido 2026-12-26). Nothing real sits behind it.
+    var miss = [];
+    if (!a.fake_locked && a.fake_followers_pct == null && a.fake_likers_pct == null) miss.push("fake followers");
+    if (!(au.reachability && au.reachability.length)) miss.push("audience reachability");
+    if (gr.length < 2) miss.push("followers growth");
+    if (miss.length) { var w = miss.join(", "); out += naBlock(w.charAt(0).toUpperCase() + w.slice(1)); }
     $("pp-real-sec").hidden = !out;
     $("pp-real").innerHTML = out;
   }
@@ -1155,6 +1164,9 @@
 
   /* audience: followers and, when on file, likers */
   function renderAudience(a) {
+    if (!hasAudience(a) && !(a.audience_likers && Object.keys(a.audience_likers).length)) {
+      $("pp-aud-tabs").innerHTML = ""; $("pp-aud").innerHTML = naBlock("Audience countries, age and gender"); return;
+    }
     var list = [{ label: "Followers", au: a.audience || {} }];
     if (a.audience_likers && Object.keys(a.audience_likers).length) list.push({ label: "Likers", au: a.audience_likers });
     tabs("pp-aud-tabs", "pp-aud", list, function (t) { return audience(t.au); });
