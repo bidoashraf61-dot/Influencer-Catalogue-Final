@@ -552,6 +552,12 @@ a.hc-row:hover { border-color: var(--ink); box-shadow: 0 10px 28px rgba(18,18,18
 .hc-foot__logo { display: block; width: 120px; height: auto; }
 .hc-foot__by { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .hc-foot__by img { width: 112px; height: auto; }
+/* "Powered by" at the right, Privacy and Terms under it (Bido, 26 Dec 2026); the gutter clears the floating Helvy button */
+@media screen and (min-width: 768px) {
+  .hc-foot .hc-foot__in { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 28px; padding-right: 72px; }
+  .hc-foot__logo { grid-row: 1 / span 2; }
+  .hc-foot__by, .hc-foot__legal { grid-column: 2; justify-self: end; }
+}
 
 /* ------------------------------------------------------------ responsive */
 @media screen and (max-width: 1100px) {
