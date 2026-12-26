@@ -317,6 +317,8 @@
     $("pp-pages").hidden = !a;
     var rs = $("pp-request-sec"); if (rs) rs.remove();
     placeAudience(a);
+    // A selection with limited analyses leaves out Content and the hashtags altogether (Bido 2026-12-26).
+    $("pp-h-perf").closest(".pp-page").hidden = !!(a && a.limited);
     if (!a) return renderSealed(c);
     if (a.basic) return renderBasic(a);
     $("pp-posts-sec").before($("pp-real-sec"));   // Followers above the posts (Bido 2026-12-26)
@@ -413,7 +415,8 @@
     if (!cards.length) return;
     var box = document.createElement("nav"); box.id = "pp-story"; box.className = "pp-story"; box.setAttribute("aria-label", "Key facts");
     box.innerHTML = '<h2 class="pp-story__h">Key facts</h2><div class="pp-facts" data-n="' + cards.length + '">' + cards.map(function (o) {
-      return '<a class="pp-fact" href="#' + o.sec + '" data-sec="' + o.sec + '"><strong>' + esc(o.t) + '</strong><span class="pp-fact__top"><b class="pp-fact__fig">' + esc(o.fig) + '</b><span class="pp-fact__say">' + esc(o.head) + '</span></span><span class="pp-fact__data">' + o.art + "</span></a>";
+      var t = $(o.sec), off = !t || t.closest("[hidden]");   // a section that is left out has nothing to jump to
+      return "<" + (off ? 'div class="pp-fact pp-fact--still"' : 'a class="pp-fact" href="#' + o.sec + '" data-sec="' + o.sec + '"') + "><strong>" + esc(o.t) + '</strong><span class="pp-fact__top"><b class="pp-fact__fig">' + esc(o.fig) + '</b><span class="pp-fact__say">' + esc(o.head) + '</span></span><span class="pp-fact__data">' + o.art + "</span></" + (off ? "div>" : "a>");
     }).join("") + "</div>";
     var at = $("pp-id");   // always under the cover: the platform buttons sit above it (Bido 2026-12-26)
     var band = $("pp-gate-band"); if (band && band.previousElementSibling === $("pp-id")) at = band;
@@ -1206,7 +1209,7 @@
         return "<div><span" + arDir(h.tag) + ">" + esc(h.tag) + "</span><b>" + (h.count == null ? "" : pct2(h.count)) + "</b></div>"; }).join("") + "</div>";
     }
     var out = '<div class="pp-two">' + (tags.length ? list("Popular hashtags", tags) : lockCard("Popular hashtags")) + (ments.length ? list("Popular mentions", ments) : lockCard("Popular mentions")) + "</div>";
-    $("pp-tags-sec").hidden = !out;
+    $("pp-tags-sec").hidden = !out || !!a.limited;
     $("pp-tags").innerHTML = out;
   }
 
@@ -1253,7 +1256,8 @@
       }).join("") + '<div class="pp-split__key"><span><i style="background:#ff691e"></i>Female</span><span><i style="background:#121212"></i>Male</span></div></div>');
     }
     // The stamps above already give the top five; only countries past them are listed (Bido 2026-12-22).
-    if (cs.length > 5) panels.push('<div class="pp-card"><h3 class="pp-h3">Other countries</h3>' + bars(cs.slice(5), function (r) { return landFlag(r) + " " + esc(landName(r)); }) + "</div>");
+    if (D.analysis && D.analysis.limited) panels.push(lockCard("Other countries"), lockCard("Age by gender"));
+    else if (cs.length > 5) panels.push('<div class="pp-card"><h3 class="pp-h3">Other countries</h3>' + bars(cs.slice(5), function (r) { return landFlag(r) + " " + esc(landName(r)); }) + "</div>");
     if (au.cities && au.cities.length) panels.push('<div class="pp-card"><h3 class="pp-h3">Location by city</h3>' + bars(au.cities, function (r) { return esc(r.name); }) + "</div>");
     else if (main) panels.push(lockCard("Location by city"));
     if (au.languages && au.languages.length) panels.push('<div class="pp-card"><h3 class="pp-h3">Languages</h3>' + bars(au.languages, function (r) { return esc(r.name); }, "#8a7a68") + "</div>");

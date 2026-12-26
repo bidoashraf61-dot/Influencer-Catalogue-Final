@@ -771,6 +771,7 @@ html.pp-printing .pp-post__media.is-pic-wait::before { display: none; }
 .pp-facts[data-n="1"] { grid-template-columns: minmax(0, 1fr); }
 .pp-fact { display: flex; flex-direction: column; min-width: 0; padding: 26px 28px 28px; color: var(--ink); text-decoration: none; box-shadow: 1px 1px 0 #dedbd6; transition: background-color .2s ease; }
 .pp-fact:hover { background: #faf9f7; }
+.pp-fact--still:hover { background: none; }
 .pp-fact:focus-visible { outline: 3px solid var(--vivid-red); outline-offset: -3px; }
 .pp-fact strong { font-size: 19px; font-weight: 700; line-height: 1.3; }
 .pp-fact__top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 10px 0 18px; }
