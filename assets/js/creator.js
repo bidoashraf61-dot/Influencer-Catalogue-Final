@@ -346,54 +346,38 @@
 
   /* The report as a magazine (Bido 2026-11-03): contents cards up top, one figure and one short headline per chapter
      (Bido 2026-12-22), and a plain line under each chapter's title. Lines are built from the data, never invented. */
-  /* Key facts at the top (Bido 2026-12-26): only facts worked out here and shown nowhere else in the report, each drawn
-     from the creator's own numbers. A fact appears only when its data is on file. */
-  function factSvg(label, body) { return '<svg class="pp-fact__art" viewBox="0 0 240 104" role="img" aria-label="' + esc(label) + '">' + body + "</svg>"; }
-  // 50 viewers of an average post: the orange ones are in the country
-  function artViewers(share, where) {
-    var on = Math.max(1, Math.round(share / 2)), o = "";
-    for (var i = 0; i < 50; i++) o += '<circle class="' + (i < on ? "f-hot" : "f-none") + '" cx="' + (11 + Math.floor(i / 5) * 24) + '" cy="' + (10 + (i % 5) * 21) + '" r="7.5"/>';
-    return factSvg(on + " of every 50 viewers are in " + where, o);
+  /* Key facts at the top (Bido 2026-12-26): only facts worked out here and shown nowhere else in the report, each with
+     slim bars made from the creator's own numbers. A fact appears only when its data is on file. */
+  // one measure: its name, its value and a slim bar; the orange bar is the fact, the black one what it is compared with
+  function factBar(label, value, share, hot) {
+    return '<span class="pp-fact__row"><span>' + esc(label) + "</span><b>" + esc(value) + '</b></span><span class="pp-fact__bar"><i' + (hot ? ' class="is-hot"' : "") + ' style="width:' + Math.max(1, Math.min(100, share)).toFixed(1) + '%"></i></span>';
   }
-  // two circles whose areas are the followers and the views
-  function artReach(v, f) {
-    var big = Math.max(v, f), rv = Math.max(4, 50 * Math.sqrt(v / big)), rf = Math.max(4, 50 * Math.sqrt(f / big));
-    var cv = '<circle class="f-lime" cx="52" cy="' + (102 - rv).toFixed(1) + '" r="' + rv.toFixed(1) + '"/>', cf = '<circle class="f-line" cx="52" cy="' + (102 - rf).toFixed(1) + '" r="' + rf.toFixed(1) + '"/>';
-    return factSvg(num(v) + " average views, " + num(f) + " followers", cv + cf
-      + '<circle class="f-lime" cx="126" cy="38" r="6"/><text x="140" y="43">' + num(v) + ' views</text><circle class="f-line" cx="126" cy="66" r="6"/><text x="140" y="71">' + num(f) + " followers</text>");
+  function factPair(l1, v1, l2, v2) {
+    var top = Math.max(v1, v2);
+    return factBar(l1, num(Math.round(v1)), v1 / top * 100, true) + factBar(l2, num(Math.round(v2)), v2 / top * 100);
   }
-  function artAds(usual, ad) {
-    var top = Math.max(usual, ad), hu = Math.max(3, 62 * usual / top), ha = Math.max(3, 62 * ad / top);
-    function col(x, h, c, v, t) { return '<rect class="' + c + '" x="' + x + '" y="' + (84 - h).toFixed(1) + '" width="84" height="' + h.toFixed(1) + '" rx="4"/><text class="f-num" x="' + (x + 42) + '" y="' + (77 - h).toFixed(1) + '" text-anchor="middle">' + num(Math.round(v)) + '</text><text x="' + (x + 42) + '" y="101" text-anchor="middle">' + t + "</text>"; }
-    return factSvg("Usual post " + num(Math.round(usual)) + " views, sponsored post " + num(Math.round(ad)), col(16, hu, "f-none", usual, "Usual post") + col(140, ha, "f-hot", ad, "Sponsored"));
-  }
-  // every post as a column against the line it had to pass; a column over four times the line is cut, with a notch
-  function artPosts(list, line) {
-    var n = list.length, step = 200 / n, w = Math.min(20, step * .7), cap = line * 4, o = "";
-    list.forEach(function (v, i) {
-      var h = Math.max(3, 90 * Math.min(v, cap) / cap), x = (step * i + (step - w) / 2).toFixed(1), y = (102 - h).toFixed(1);
-      o += '<rect class="' + (v >= line ? "f-lime" : "f-none") + '" x="' + x + '" y="' + y + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2"><title>' + num(v) + " views</title></rect>"
-        + (v > cap ? '<path class="f-cut" d="M' + (+x - 2) + " 24l" + (w + 4).toFixed(1) + ' -6"/>' : "");
-    });
-    return factSvg(list.filter(function (v) { return v >= line; }).length + " of " + n + " posts passed " + num(line) + " views", o + '<path class="f-goal" d="M0 79.5H204"/><text class="f-num" x="208" y="84">' + num(line) + "</text>");
+  // one step per post, the ones that passed first
+  function factSteps(label, hit, n) {
+    var o = ""; for (var i = 0; i < n; i++) o += "<i" + (i < hit ? ' class="is-hot"' : "") + "></i>";
+    return '<span class="pp-fact__row"><span>' + esc(label) + "</span><b>" + hit + '</b></span><span class="pp-fact__steps">' + o + "</span>";
   }
   function storyCards(a) {
     var out = [], reel = a.avg_views == null, V = reel ? a.avg_reel_plays : a.avg_views, F = a.followers || D.creator.followers, kind = reel ? "Reel" : "post";
     if (!V) return out;
     var cs = (a.audience || {}).countries || [], top = cs.filter(function (x) { return /saudi/i.test(landName(x)); })[0] || cs[0];
-    if (top && top.pct) out.push({ sec: "pp-aud-sec", t: "Local reach", fig: "~" + num(Math.round(V * top.pct / 100)), head: "views from " + landName(top) + " on an average " + kind + " (estimate)", art: artViewers(top.pct, landName(top)) });
-    if (F) { var x = V / F; out.push({ sec: "pp-h-perf", t: "Beyond followers", fig: x >= 1 ? x.toFixed(1) + "x" : pct(x * 100, 0), head: x >= 1 ? "average views against follower count" : "average views as a share of followers", art: artReach(V, F) }); }
+    if (top && top.pct) out.push({ sec: "pp-aud-sec", t: "Local reach", fig: "~" + num(Math.round(V * top.pct / 100)), head: "views from " + landName(top) + " on an average " + kind + " (estimate)", art: factBar(landName(top), pct(top.pct, 0), top.pct, true) });
+    if (F) { var x = V / F; out.push({ sec: "pp-h-perf", t: "Beyond followers", fig: x >= 1 ? x.toFixed(1) + "x" : pct(x * 100, 0), head: x >= 1 ? "average views against follower count" : "average views as a share of followers", art: factPair("Views", V, "Followers", F) }); }
     var views = function (l) { return (l || []).filter(function (p) { return p.views > 0; }); };
     var sp = views(a.sponsored_posts).map(function (p) { return p.views; }).sort(function (m, n) { return m - n; });
     if (sp.length >= 3 && a.paid_views_pct == null) {
       var k = sp.length >> 1, mid = sp.length % 2 ? sp[k] : (sp[k - 1] + sp[k]) / 2;
-      out.push({ sec: "pp-sponsored-sec", t: "Ad strength", fig: Math.round(mid / V * 100) + "%", head: "of usual views on a typical sponsored post", art: artAds(V, mid) });
+      out.push({ sec: "pp-sponsored-sec", t: "Ad strength", fig: Math.round(mid / V * 100) + "%", head: "of usual views on a typical sponsored post", art: factPair("Sponsored", mid, "Usual " + kind, V) });
     }
     var seen = {}, all = views((a.recent_posts || []).concat(a.sponsored_posts || [])).filter(function (p) { return seen[p.url] ? false : (seen[p.url] = 1); }).map(function (p) { return p.views; }).sort(function (m, n) { return n - m; });
     if (all.length >= 5) {
       // the line to pass is half the average views, rounded to one figure, so it is set the same way for everyone
       var u = Math.pow(10, Math.floor(Math.log10(V / 2))), line = Math.round(V / 2 / u) * u, hit = all.filter(function (v) { return v >= line; }).length;
-      out.push({ sec: "pp-recent-sec", t: "Consistency", fig: hit + " of " + all.length, head: "recent and sponsored posts passed " + num(line) + " views", art: artPosts(all, line) });
+      out.push({ sec: "pp-recent-sec", t: "Consistency", fig: hit + " of " + all.length, head: "recent and sponsored posts passed " + num(line) + " views", art: factSteps("Passed " + num(line), hit, all.length) });
     }
     return out;
   }
@@ -433,7 +417,7 @@
     if (!cards.length) return;
     var box = document.createElement("nav"); box.id = "pp-story"; box.className = "pp-story"; box.setAttribute("aria-label", "Key facts");
     box.innerHTML = '<h2 class="pp-story__h">Key facts</h2><div class="pp-facts" data-n="' + cards.length + '">' + cards.map(function (o) {
-      return '<a class="pp-fact" href="#' + o.sec + '" data-sec="' + o.sec + '"><span class="pp-fact__say"><b class="pp-fact__fig">' + esc(o.fig) + "</b><strong>" + o.t + "</strong><span>" + esc(o.head) + "</span></span>" + o.art + "</a>";
+      return '<a class="pp-fact" href="#' + o.sec + '" data-sec="' + o.sec + '"><strong>' + o.t + '</strong><b class="pp-fact__fig">' + esc(o.fig) + '</b><span class="pp-fact__say">' + esc(o.head) + '</span><span class="pp-fact__data">' + o.art + "</span></a>";
     }).join("") + "</div>";
     var at = $("pp-plat") && !$("pp-plat").hidden ? $("pp-plat") : $("pp-id");
     var band = $("pp-gate-band"); if (band && band.previousElementSibling === $("pp-id")) at = band;

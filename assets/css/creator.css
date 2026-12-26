@@ -764,33 +764,37 @@ html.pp-printing .pp-post__media.is-pic-wait::before { display: none; }
 .pp-er .pp-erg__bar b { position: absolute; top: -4px; width: 4px; height: 16px; margin: 0 0 0 -2px; border-radius: 2px; background: var(--ink); font-size: 0; }
 .pp-erg small { font-size: 12px; color: #5a5a5a; }
 
-/* Key facts: one linen surface, each fact with its own drawing (Bido 2026-12-26) */
+/* Key facts: a white strip, one column per fact, slim bars (option A, Bido 2026-12-26) */
 .pp-story__h { margin: 0 0 12px; font-family: var(--heading); font-weight: 400; font-size: 32px; line-height: 1; }
-.pp-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--linen); border-radius: var(--r-md); overflow: hidden; }
+.pp-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: #fff; border: 1px solid #dedbd6; border-radius: var(--r-md); overflow: hidden; }
 .pp-facts[data-n="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .pp-facts[data-n="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .pp-facts[data-n="1"] { grid-template-columns: minmax(0, 1fr); }
-.pp-fact { display: flex; flex-direction: column; justify-content: space-between; gap: 22px; min-width: 0; padding: 24px; color: var(--ink); text-decoration: none; box-shadow: 1px 1px 0 rgba(18,18,18,.14); transition: background-color .2s ease; }
-.pp-fact:hover { background: #f1e8e0; }
+.pp-fact { display: flex; flex-direction: column; min-width: 0; padding: 24px; color: var(--ink); text-decoration: none; box-shadow: 1px 1px 0 #dedbd6; transition: background-color .2s ease; }
+.pp-fact:hover { background: #faf9f7; }
 .pp-fact:focus-visible { outline: 3px solid var(--vivid-red); outline-offset: -3px; }
-.pp-fact__say { display: grid; gap: 4px; font-size: 14px; line-height: 1.4; }
-.pp-fact__say strong { font-size: 16px; font-weight: 700; margin-top: 6px; }
-.pp-fact__fig { font-family: var(--heading); font-weight: 400; font-size: 52px; line-height: .95; }
-.pp-fact__art { display: block; width: 100%; max-width: 280px; height: auto; overflow: visible; }
-.pp-fact__art text { font: 500 12px var(--body); fill: var(--ink); }
-.pp-fact__art .f-num { font-weight: 700; }
-.pp-fact__art :is(.f-hot, .f-lime, .f-none, .f-line) { stroke: var(--ink); stroke-width: 1.5; }
-.pp-fact__art .f-hot { fill: var(--vivid-orange); } .pp-fact__art .f-lime { fill: var(--lime); }
-.pp-fact__art .f-none { fill: rgba(255,255,255,.55); } .pp-fact__art .f-line { fill: none; stroke-dasharray: 4 3; }
-.pp-fact__art .f-goal { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 5 4; }
-.pp-fact__art .f-cut { fill: none; stroke: var(--linen); stroke-width: 4; }
-@media (max-width: 1100px) {
-  .pp-facts[data-n="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .pp-facts[data-n="4"] .pp-fact { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); align-items: center; gap: 16px; }
-}
+.pp-fact strong { font-size: 16px; font-weight: 700; line-height: 1.3; }
+.pp-fact__fig { margin: 10px 0 8px; font-family: var(--heading); font-weight: 400; font-size: 48px; line-height: 1; }
+.pp-fact__fig, .pp-fact__row b { font-variant-numeric: tabular-nums; }
+.pp-fact__say { font-size: 14px; line-height: 1.45; color: #55514b; margin-bottom: 20px; }
+.pp-fact__data { display: block; margin-top: auto; min-height: 66px; }
+.pp-fact__row { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; line-height: 1.4; }
+.pp-fact__row b { font-weight: 700; }
+.pp-fact__bar { display: block; height: 6px; margin: 5px 0 12px; border-radius: 3px; background: #eceae6; overflow: hidden; }
+.pp-fact__data > .pp-fact__bar:last-child { margin-bottom: 0; }
+.pp-fact__bar i { display: block; height: 100%; border-radius: 3px; background: var(--ink); }
+.pp-fact__steps { display: flex; gap: 3px; margin-top: 5px; }
+.pp-fact__steps i { flex: 1; min-width: 0; height: 6px; border-radius: 2px; background: #eceae6; }
+.pp-fact__bar .is-hot, .pp-fact__steps .is-hot { background: var(--vivid-orange); }
+@media (max-width: 1000px) { .pp-facts[data-n="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) {
   .pp-facts[data-n] { grid-template-columns: minmax(0, 1fr); }
-  .pp-fact { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); align-items: center; gap: 16px; padding: 18px; }
-  .pp-fact__fig { font-size: 40px; } .pp-fact__art text { font-size: 16px; }
+  .pp-fact { padding: 20px; }
+  .pp-fact__fig { font-size: 42px; }
+  .pp-fact__say { margin-bottom: 14px; }
+  .pp-fact__data { min-height: 0; }
 }
-@media print { html.pp-printing .pp-facts[data-n="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; } }
+@media print {
+  html.pp-printing .pp-facts[data-n="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+  .pp-fact__bar, .pp-fact__bar i, .pp-fact__steps i { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
