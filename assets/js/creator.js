@@ -212,7 +212,7 @@
   }
   // the word must agree with the scale: past the typical mark is never "Fair" (Bido 2026-12-26)
   function erWord(v, g) { return v >= g.strong ? "good" : v > g.b || (g.a === g.b && v >= g.b) ? "above" : v >= g.a ? "typical" : v >= g.low ? "moderate" : "low"; }
-  function refWord(v, ref) { return v >= ref[0] ? "good" : v >= ref[1] ? "above" : "below"; }
+  function refWord(v, ref) { return ref[2] ? (v >= ref[0] ? "good" : v >= ref[1] ? "typical" : "low") : v >= ref[0] ? "good" : v >= ref[1] ? "above" : "below"; }
   function erTag(v, g) {
     return g && v != null ? tagFor(erWord(v, g), "Strong from " + g.strong + "%, low under " + g.low + "%. Typical for " + g.name + ", " + g.size + " followers: " + g.typical) : "";
   }
@@ -447,7 +447,7 @@
     if (best) out.push({ sec: "pp-posts-sec", fig: num(best), head: bestKind + " on the best post",
       line: "The best post here reached " + num(best) + " " + bestKind + (a.avg_views ? ", against " + num(a.avg_views) + " on an average post." : ".") });
     if (a.er != null) out.push({ sec: "pp-h-perf", fig: pct2(a.er), head: "engagement rate",
-      line: "Engagement is " + pct2(a.er) + (a.avg_likes && !a.likes_hidden ? ", with about " + num(a.avg_likes) + " likes" + (a.avg_comments ? " and " + num(a.avg_comments) + " comments" : "") + " a post." : ".") });
+      line: (a.avg_reel_plays != null || a.avg_reel_likes != null || a.reels_er != null ? "Across all posts, engagement is " : "Engagement is ") + pct2(a.er) + (a.avg_likes && !a.likes_hidden ? ", with about " + num(a.avg_likes) + " likes" + (a.avg_comments ? " and " + num(a.avg_comments) + " comments" : "") + " a post." : ".") });
     var brands = (a.brands || []).filter(function (b) { return b && b.logo; }), ci = a.creator_interests || [];
     if (brands.length) out.push({ sec: "pp-collab-sec", line: "Has worked with or mentioned " + brands.length + (brands.length === 1 ? " brand." : " brands.") });
     if (ci.length) out.push({ sec: "pp-net-sec", line: "Talks most about " + ci.slice(0, 3).join(", ").toLowerCase() + "." });
@@ -485,7 +485,7 @@
     var reels = [];
     if (a.avg_reel_likes != null) reels.push({ label: "Average likes", v: a.avg_reel_likes, text: num(a.avg_reel_likes) });
     if (a.avg_reel_comments != null) reels.push({ label: "Average comments", v: a.avg_reel_comments, text: num(a.avg_reel_comments) });
-    if (reels.length) list.push({ label: "Reels", html: er(a.reels_er, "Likes and comments on video posts, as a share of followers.") + rows(reels, "#ff691e") });
+    if (reels.length) list.unshift({ label: "Reels", html: er(a.reels_er, "Likes and comments on video posts, as a share of followers.") + rows(reels, "#ff691e") });
     tabs("pp-perf-tabs", "pp-perf", list, function (t) { return '<div class="pp-perf">' + t.html + "</div>"; });
   }
 
@@ -861,13 +861,31 @@
              reach: reach, impressions: [reach[0] * 1.5, reach[1] * 1.5], views: reach, shares: [f * er[1] / 100 * 0.05, f * er[2] / 100 * 0.05],
              story: [f * 0.08, f * 0.04] };
   }
-  function scaled(items, colour) {
+  /* Views, likes and comments in Saudi Arabia, the UAE and Egypt: low line and strong line as a % of followers, by the same
+     six sizes as MARKET_ER (Bido 2026-12-26). Middle half of the creators based there = typical. Instagram views are reel plays. */
+  var MARKET_SIZE = {
+    SA: { instagram: { views: [[14.7, 66], [9.22, 65.6], [4.83, 48.6], [5.82, 50.5], [4.3, 34.7], [2.6, 24.5]], likes: [[0.509, 4.11], [0.164, 2.4], [0.079, 1.9], [0.115, 1.57], [0.059, 0.959], [0.052, 0.969]], comments: [[0.038, 0.227], [0.015, 0.1], [0.0067, 0.048], [0.0051, 0.036], [0.0022, 0.021], [0.0016, 0.017]] },
+          tiktok: { views: [[7.38, 61.6], [4.19, 42.4], [5.81, 51.9], [7.35, 54], [4.61, 33.7], [3.34, 21.6]], likes: [[0.355, 2.87], [0.151, 1.4], [0.134, 1.42], [0.178, 1.52], [0.128, 1.12], [0.08, 0.814]], comments: [[0.028, 0.147], [0.0092, 0.063], [0.0071, 0.042], [0.0064, 0.037], [0.0039, 0.022], [0.0028, 0.017]] } },
+    AE: { instagram: { views: [[28.1, 106], [13.1, 89.4], [8.95, 59.8], [13.3, 73.8], [13.3, 62.4], [16.4, 61.4]], likes: [[1.08, 4.12], [0.428, 3.63], [0.193, 2.06], [0.31, 1.97], [0.336, 1.75], [0.534, 1.6]], comments: [[0.087, 0.33], [0.037, 0.167], [0.015, 0.071], [0.011, 0.047], [0.0064, 0.028], [0.005, 0.025]] },
+          tiktok: { views: [[5.24, 37], [2.03, 17.9], [0.994, 12.8], [1.48, 16.2], [0.967, 10.4], [2.23, 15.7]], likes: [[0.307, 1.47], [0.131, 1.02], [0.089, 0.761], [0.062, 0.6], [0.059, 0.613], [0.105, 0.89]], comments: [[0.024, 0.114], [0.0092, 0.044], [0.0046, 0.023], [0.003, 0.017], [0.0026, 0.015], [0.0022, 0.013]] } },
+    EG: { instagram: { views: [[17.2, 69.2], [7.98, 38.4], [5.8, 39.9], [7.42, 35.8], [6.33, 31.2], [9.09, 42.2]], likes: [[0.607, 4.14], [0.263, 2.25], [0.22, 2.14], [0.222, 1.44], [0.191, 1.48], [0.357, 1.72]], comments: [[0.097, 0.423], [0.027, 0.111], [0.014, 0.065], [0.0086, 0.032], [0.006, 0.023], [0.0048, 0.015]] },
+          tiktok: { views: [[3.65, 35.4], [1.74, 11.1], [1.71, 15.7], [4.63, 29.6], [4.61, 20.6], [4.05, 18.8]], likes: [[1.06, 23.6], [0.169, 1.21], [0.122, 1.4], [0.2, 1.67], [0.149, 1.04], [0.155, 0.9]], comments: [[0.06, 0.991], [0.0098, 0.047], [0.0059, 0.031], [0.0047, 0.019], [0.0021, 0.012], [0.0018, 0.011]] } }
+  };
+  // the marks for one creator: [strong from, typical from, "market"], or null outside the three markets
+  function marketRefs(f, plat, cc) {
+    var m = Object.prototype.hasOwnProperty.call(MARKET_SIZE, cc || "") ? MARKET_SIZE[cc][String(plat || "").toLowerCase()] : null;
+    if (!m || !(f >= 1e3)) return null;
+    var i = [1e4, 5e4, 1e5, 5e5, 1e6, Infinity].findIndex(function (x) { return f < x; }), out = {};
+    Object.keys(m).forEach(function (k) { out[k] = [f * m[k][i][1] / 100, f * m[k][i][0] / 100, "market"]; });
+    return out;
+  }
+  function scaled(items, colour, who) {
     return '<div class="pp-rows">' + items.map(function (r) {
-      if (!r.ref || r.v == null || r.text === "Hidden") return '<div class="pp-row"><span>' + r.label + '</span><i class="pp-row__bar"></i><strong>' + r.text + "</strong></div>";
+      if (!r.ref || r.v == null || r.text === "Hidden") return '<div class="pp-row"><span>' + r.label + '</span><i class="pp-row__bar' + (who ? " pp-row__bar--none" : "") + '"></i><strong>' + r.text + "</strong></div>";
       // the bar runs a little past the strong line, so both marks can be seen: thin = typical, thick = strong
       var strong = r.ref[0], typ = r.ref[1], top = strong * 1.25, g = refWord(r.v, r.ref), at = function (x) { return Math.min(100, x / top * 100).toFixed(1); };
-      return '<div class="pp-row"><span>' + r.label + '</span><i class="pp-row__bar pp-row__bar--ref" title="For creators this size: typical ' + num(typ) + ", strong " + num(strong) + '"><b class="' + g + '" style="width:' + Math.max(2, at(r.v)) + "%" + (colour ? ";background:" + colour : "") + '"></b><u style="left:' + at(typ) + '%"></u><u class="is-strong" style="left:' + at(strong) + '%"></u></i><strong>' + r.text + tagFor(g, "For creators this size: typical " + num(typ) + ", strong " + num(strong)) + "</strong></div>";
-    }).join("") + '<p class="pp-rows__key"><span><i></i>Typical for creators this size</span><span><i class="is-strong"></i>Strong for creators this size</span></p></div>';
+      return '<div class="pp-row"><span>' + r.label + '</span><i class="pp-row__bar pp-row__bar--ref" title="' + (who ? "Typical from " + num(typ) + ", strong from " + num(strong) : "For creators this size: typical " + num(typ) + ", strong " + num(strong)) + '"><b class="' + g + '" style="width:' + Math.max(2, at(r.v)) + "%" + (colour ? ";background:" + colour : "") + '"></b><u style="left:' + at(typ) + '%"></u><u class="is-strong" style="left:' + at(strong) + '%"></u></i><strong>' + r.text + tagFor(g, "For creators this size: typical " + num(typ) + ", strong " + num(strong)) + "</strong></div>";
+    }).join("") + '<p class="pp-rows__key"><span><i></i>Typical ' + (who ? "from here" : "for creators this size") + '</span><span><i class="is-strong"></i>Strong ' + (who ? "from here" : "for creators this size") + "</span>" + (who ? "<span>Compared with " + who + "</span>" : "") + "</p></div>";
   }
   function rows(items, colour) {
     var peak = Math.max.apply(null, items.map(function (r) { return r.v || 0; }).concat([1]));
@@ -1170,7 +1188,7 @@
         + '<i style="height:' + Math.max(3, x.h) + "%" + (who === " is-creator" && colour ? ";background:" + colour : "") + '"></i><span>' + esc(x.label) + "</span></div>";
     }).join("") + '</div><p class="pp-dist__key"><span class="pp-dist__k"><i class="k-creator"' + (colour ? ' style="background:' + colour + '"' : "") + '></i>Creator</span>'
       + (atMedian ? "" : '<span class="pp-dist__k"><i class="k-median"></i>Median</span>') + '<span class="pp-dist__k"><i class="k-other"></i>Other creators</span></p>'
-      + (atMedian ? '<p class="pp-dist__same">This creator sits exactly at the median — typical for this size.</p>' : "");
+      + (atMedian ? '<p class="pp-dist__same">This creator sits at the median of similar creators.</p>' : "");
   }
 
   /* content: all content / reels / stories, collaborations, ER distribution */
@@ -1186,17 +1204,19 @@
     if (a.avg_likes != null) all.push({ label: "Average likes", v: a.avg_likes, text: num(a.avg_likes) });
     else if (a.likes_hidden) all.push({ label: "Average likes", v: 0, text: "Hidden" });
     if (a.avg_comments != null) all.push({ label: "Average comments", v: a.avg_comments, text: num(a.avg_comments) });
-    var R = refs(a.followers || (D.creator && D.creator.followers));
-    function tag(list, map) { if (R) list.forEach(function (x) { x.ref = R[map[x.label]]; }); return list; }
+    var fol = a.followers || (D.creator && D.creator.followers), eg = erGuide(fol, a.platform || PLAT, a.er_basis, marketOf(a));
+    var R = refs(fol), Mk = marketRefs(fol, a.platform || PLAT, marketOf(a)), who = "";
+    if (Mk) { var mg = erGuide(fol, a.platform || PLAT, "", marketOf(a)); who = mg.name + ", " + mg.size; }
+    function tag(list, map) { if (R) list.forEach(function (x) { x.ref = (Mk || R)[map[x.label]]; }); return list; }
     var M = { "Estimated impressions": "impressions", "Estimated reach": "reach", "Average views": "views", "Average likes": "likes",
               "Average comments": "comments", "Average reel plays": "views", "Average shares": "shares" };
-    list.push({ label: "All content", html: erBlock(a.er, a.er_note, "Engagement rate", erGuide(a.followers || (D.creator && D.creator.followers), a.platform || PLAT, a.er_basis, marketOf(a))) + (R ? scaled(tag(all, M), "#5b4bd6") : rows(all, "#5b4bd6")) });
+    list.push({ label: "All content", html: erBlock(a.er, Mk ? "" : a.er_note, "Engagement rate", eg) + (R ? scaled(tag(all, M), "#5b4bd6", who) : rows(all, "#5b4bd6")) });
     var reels = [];
     if (a.avg_reel_plays != null) reels.push({ label: "Average reel plays", v: a.avg_reel_plays, text: num(a.avg_reel_plays) });
     if (a.avg_reel_likes != null) reels.push({ label: "Average likes", v: a.avg_reel_likes, text: num(a.avg_reel_likes) });
     if (a.avg_reel_comments != null) reels.push({ label: "Average comments", v: a.avg_reel_comments, text: num(a.avg_reel_comments) });
     if (a.avg_reel_shares != null) reels.push({ label: "Average shares", v: a.avg_reel_shares, text: num(a.avg_reel_shares) });
-    if (reels.length || a.reels_er != null) list.push({ label: "Reels", html: (a.reels_er != null ? erBlock(a.reels_er, a.reels_er_note, "Engagement rate") : "") + (R ? scaled(tag(reels, M), "#ff691e") : rows(reels, "#ff691e")) });
+    if (reels.length || a.reels_er != null) list.unshift({ label: "Reels"   /* the main tab, always open first (Bido 2026-12-26) */, html: (a.reels_er != null ? erBlock(a.reels_er, Mk ? "" : a.reels_er_note, "Engagement rate", eg) : a.er != null ? erBlock(a.er, "Across all posts.", "Engagement rate", eg) : "") + (R ? scaled(tag(reels, M), "#ff691e", who) : rows(reels, "#ff691e")) });
     var st = [];
     if (a.story_reach != null) st.push({ label: "Estimated reach", v: a.story_reach, text: num(a.story_reach) });
     if (a.story_impressions != null) st.push({ label: "Estimated impressions", v: a.story_impressions, text: num(a.story_impressions) });
