@@ -810,3 +810,8 @@ html.pp-printing .pp-post__media.is-pic-wait::before { display: none; }
   .pp-id .pp-fields > .pp-key { grid-template-columns: 1fr 1fr; }
   .pp-id .pp-fields > .pp-key > div:last-child:nth-child(odd) { border-left: 0; border-top: 1px solid #dedbd6; }
 }
+
+/* where the creator is based: always with its flag (Bido 2026-12-26) */
+.pp-place { white-space: normal; }
+.pp-place .fi { display: inline-block; width: 1.33em; height: 1em; margin-right: .4em; border-radius: 3px; vertical-align: -.12em; box-shadow: 0 0 0 1px rgba(18,18,18,.15); }
+.pp-key .pp-place .fi { width: 1.07em; height: .8em; margin-right: .28em; vertical-align: -.02em; }

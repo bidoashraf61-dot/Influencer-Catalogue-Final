@@ -52,6 +52,31 @@
     };
   })();
   function landName(r) { return r.name && !r.code ? r.name : r.code ? countryName(r.code) : "Unknown"; }
+  // Where a creator is based, read from the roster's own wording: "Saudi Arabia Not Specified yet" is a creator whose
+  // city is not on file, so only the country is shown; the flag comes from the country, or from the city (Bido 2026-12-26).
+  var PLACE_CC = { SA: "ksa|sa|saudi|saudi arabia|al ahsa|eastern province|\u0627\u0644\u0633\u0639\u0648\u062f\u064a\u0629|\u062c\u062f\u0629|\u062c\u062f\u0647|\u0627\u0644\u0642\u0637\u064a\u0641|riyadh|\u0627\u0644\u0631\u064a\u0627\u0636|jeddah|jedda|dammam|khobar|al khobar|dhahran|taif|makkah|mecca|madinah|medina|al madinah|elmadina elmonawara|najran|abha|khamis mushait|tabuk|jazan|jizan|hail|qassim|buraidah|al ahsa|hofuf|jubail|yanbu|al kharj",
+    AE: "uae|emirates|united arab emirates|alain|\u062f\u0628\u064a|\u0627\u0644\u0634\u0627\u0631\u0642\u0629|dubai|abu dhabi|sharjah|ajman|al ain|ras al khaimah|umm al quwain|fujairah", EG: "cairo|giza|alexandria|mansoura|mansora|port said|boursaeed|tanta|zagazig",
+    KW: "kuwait city", QA: "doha", BH: "manama", OM: "muscat", JO: "amman", LB: "beirut", IQ: "baghdad|mosul|karbala|basra|erbil|najaf", GB: "uk|london", US: "us|usa|arizona", MA: "casablanca", PS: "palestine", TR: "turkey", SY: "syria", RU: "russia" };
+  function placeOf(raw) {
+    var text = String(raw || "").replace(/\s+not specified yet/ig, "").replace(/\s*\((?:weak|language)\)/ig, "").trim();
+    if (/^(unspecified|unknown|other)$/i.test(text)) text = "";
+    var cc = "", bits = text.split(",").reverse();
+    bits.forEach(function (b) {
+      b = b.trim(); if (cc || !b) return;
+      var k = b.toLowerCase();
+      Object.keys(PLACE_CC).forEach(function (c) { if (("|" + PLACE_CC[c] + "|").indexOf("|" + k + "|") !== -1) cc = c; });
+      cc = cc || landCode(b);
+    });
+    // Free-typed places ("KSA \ud83c\uddf8\ud83c\udde6", "Jeddah/ Riyadh", Arabic): the first place named inside the text decides.
+    if (!cc && text) {
+      var low = " " + text.toLowerCase().replace(/[^a-z\u0621-\u064a]+/g, " ") + " ", at = 1e9;
+      Object.keys(PLACE_CC).forEach(function (c) { PLACE_CC[c].split("|").forEach(function (w) {
+        var i = w.length > 2 || w === "uk" ? low.indexOf(" " + w + " ") : -1; if (i !== -1 && i < at) { at = i; cc = c; }
+      }); });
+    }
+    return { text: text, flag: cc ? flag(cc) : "" };
+  }
+  function placeHtml(raw) { var w = placeOf(raw); return w.text ? '<span class="pp-place">' + w.flag + esc(w.text) + "</span>" : ""; }
   function landFlag(r) { var cc = r.code || landCode(r.name); return cc ? flag(cc) : ""; }
 
   function $(id) { return document.getElementById(id); }
@@ -521,15 +546,15 @@
       return '<a class="pp-handle' + (mine ? " is-analysed" : "") + '" href="' + esc(p.url) + '" target="_blank" rel="noopener" title="' + esc(what) + '" aria-label="' + esc(what) + '">' + icon(p.platform)
         + (n ? "<b>" + num(n) + "</b>" : "<span>" + esc(p.platform) + "</span>") + "</a>";
     }).join("");
-    var line = [a && a.handle ? "@" + String(a.handle).replace(/^@/, "") : "", a && a.account_type ? a.account_type + " account" : "",
-      (a && a.location) || c.city || ""].filter(Boolean);
+    var line = [a && a.handle ? "@" + String(a.handle).replace(/^@/, "") : "", a && a.account_type ? a.account_type + " account" : ""].filter(Boolean).map(esc);
+    var where = placeHtml(a && a.location && placeOf(a.location).flag ? a.location : c.city || (a && a.location)); if (where) line.push(where);
     var hl = D.gate && D.gate.state !== "unlocked" ? D.gate.headline : null;
     var eg = a ? erGuide(a.followers || c.followers, a.platform || PLAT, a.er_basis) : null;
     var key = hl ? [] : a ? [
       ["Followers", num(a.followers || c.followers), delta(a.followers_change_pct)],
       ["Avg. likes", a.likes_hidden ? "Hidden" : num(a.avg_likes), delta(a.avg_likes_change_pct)],
       ["Engagement rate", pct2(a.er), erTag(a.er, eg) + (eg && a.er != null ? '<small class="pp-key__n">Typical ' + eg.typical + " for " + eg.name + ", " + eg.size + "</small>" : "")]
-    ] : [["Followers", num(c.followers), ""], ["Tier", c.tier || BANDS[c.band] || "—", ""], ["Based in", c.city || "—", ""]];
+    ] : [["Followers", num(c.followers), ""], ["Tier", c.tier || BANDS[c.band] || "—", ""], ["Based in", "", placeHtml(c.city) || "—"]];
     // The photo at its own size: never stretched past its pixels, never cropped.
     var src = (a && a.photo_url) || c.photo_url;
     var bioLines = a && a.bio ? (a.bio_ai ? [shortBio(a.bio)] : String(a.bio).split("\n")) : [];
@@ -546,7 +571,7 @@
          : '<p class="pp-badge pp-badge--locked"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg><span><b>' +
            (D.gate && D.gate.state !== "unlocked" ? "Full analysis locked</b><small>Headline numbers are free" : "Not analysed yet</b><small>Basics only") + "</small></span></p>")
       + '<h1 class="pp-name">' + esc(c.name) + "</h1>"
-      + '<p class="pp-line"><span class="pp-code">' + esc(c.code) + "</span>" + line.map(esc).join(" · ") + (c.tier || c.band ? " · " + esc(String(c.tier || BANDS[c.band]).replace(/\s*tier$/i, "").replace(/-$/, "")) + " tier" : "") + "</p>"
+      + '<p class="pp-line"><span class="pp-code">' + esc(c.code) + "</span>" + line.join(" · ") + (c.tier || c.band ? " · " + esc(String(c.tier || BANDS[c.band]).replace(/\s*tier$/i, "").replace(/-$/, "")) + " tier" : "") + "</p>"
       + '<dl class="pp-key">' + key.map(function (k) { return "<div><dt>" + k[0] + "</dt><dd>" + esc(k[1]) + (k[2] ? " " + k[2] : "") + "</dd></div>"; }).join("") + "</dl>"
       + bio
       // The PDF is on the client report link only (Bido 2026-11-03); this row keeps the Share with client button.

@@ -51,5 +51,17 @@ class CreatorLabels(unittest.TestCase):
         self.assertEqual(out["bad"], [])
 
 
+class CreatorPlace(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_based_in_is_clean_and_flagged(self):
+        a, b = JS.index("  var landCode = (function"), JS.index("  function placeHtml(")
+        want = {"Saudi Arabia Not Specified yet": ["Saudi Arabia", "SA"], "Riyadh": ["Riyadh", "SA"], "UAE Not Specified yet": ["UAE", "AE"],
+                "Jeddah, Saudi Arabia": ["Jeddah, Saudi Arabia", "SA"], "Saudi Arabia Not Specified yet, Jeddah": ["Saudi Arabia, Jeddah", "SA"],
+                "Malaysia (weak)": ["Malaysia", "MY"], "Unspecified": ["", ""], "Cairo": ["Cairo", "EG"]}
+        code = 'function flag(c) { return c; } function esc(v) { return v; }' + JS[a:b] + "console.log(JSON.stringify(%s.map(function (x) { var w = placeOf(x); return [w.text, w.flag]; })))" % json.dumps(list(want))
+        out = json.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True).stdout)
+        self.assertEqual(out, list(want.values()))
+
+
 if __name__ == "__main__":
     unittest.main()
