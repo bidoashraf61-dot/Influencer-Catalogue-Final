@@ -444,8 +444,7 @@
     $("pp-posts-sec").hidden = false;
     $("pp-posts").innerHTML = naBlock("Top and sponsored posts");
     ["pp-sponsored-sec", "pp-recent-sec", "pp-collab-sec"].forEach(function (id) { var n = $(id); if (n) n.hidden = true; });
-    $("pp-real").innerHTML = (a.followers != null ? '<div class="pp-tiles pp-tiles--big"><div class="pp-tile"><span>Followers</span><b>' + num(a.followers) + "</b></div></div>" : "")
-      + naBlock("Real and fake followers, growth");
+    $("pp-real").innerHTML = naBlock("Real and fake followers, growth");
     $("pp-real-sec").hidden = false;
     renderPerf(a);
     $("pp-perf").insertAdjacentHTML("afterend", naBlock("Comments, reach, impressions, stories and paid performance"));
@@ -1016,7 +1015,7 @@
   /* followers: followers and fake followers, reachability, growth, distribution */
   function renderReal(a) {
     var out = "", tiles = [];
-    if (a.followers != null) tiles.push(["Followers", num(a.followers)]);
+    // the follower count is on the cover, so it is not repeated here (Bido 2026-12-26)
     if (a.fake_followers_pct != null) tiles.push(["Fake followers", pct2(a.fake_followers_pct), fakeTag(a.fake_followers_pct, "fake_followers")]);
     if (a.fake_likers_pct != null) tiles.push(["Fake likers", pct2(a.fake_likers_pct), fakeTag(a.fake_likers_pct, "fake_likers")]);
     if (tiles.length) out += '<div class="pp-tiles pp-tiles--big">' + tiles.map(function (t) { return '<div class="pp-tile"><span>' + t[0] + "</span><b>" + t[1] + "</b>" + (t[2] || "") + "</div>"; }).join("") + "</div>";
