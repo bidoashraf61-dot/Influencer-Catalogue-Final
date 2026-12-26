@@ -133,8 +133,6 @@
   var I_PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>';
   var I_DOWN = ico('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>');
   /* verdict tags: the number against HelloVoice's own benchmarks (Admin → Settings) */
-  var BAND_NAME = { nano: "Nano", micro: "Micro", mid: "Mid-tier", macro: "Macro", mega: "Mega" };
-  function bandOf(f) { return f < 1e4 ? "nano" : f < 5e4 ? "micro" : f < 5e5 ? "mid" : f < 1e6 ? "macro" : "mega"; }
   function bench(key, band) { var b = (D.benchmarks || {})[key]; return band ? (b || {})[band] : b; }
   function verdict(v, pair, lower) {
     if (v == null || !pair) return null;
@@ -144,9 +142,39 @@
   function tagFor(g, why, lower) {
     return g ? ' <span class="pp-sig pp-sig--' + g + '" title="' + esc(why) + '">' + (lower ? VWORD_LOW : VWORD)[g] + "</span>" : "";
   }
-  function erTag(v, f) {
-    var band = bandOf(f || 0), pair = bench("er", band);
-    return pair ? tagFor(verdict(v, pair), "Strong from " + pair[0] + "%, fair from " + pair[1] + "% for " + BAND_NAME[band] + " creators — HelloVoice benchmark") : "";
+  /* Engagement against published benchmarks, by platform and creator size (Bido 2026-12-26). Each row: up to this many
+     followers, its name, the low line, the typical range, the strong line. Neither Meta nor TikTok publishes one by size.
+     Instagram, (likes + comments) / followers: IQFluence, Sept 2026 — 25th percentile, median, 75th percentile.
+     https://iqfluence.io/public/industry-reports/influencer-engagement-rate-benchmarks-2026-what-good-looks-like-across-different-creators
+     TikTok, engagement / views: Click Analytic, Oct 2026 — half the typical low end, typical range, "very good" line.
+     https://www.clickanalytic.com/blog/what-is-a-good-tiktok-engagement-rate/
+     (50K-100K has no published "very good" line; it follows the 1.6 x the source uses in every other row.) */
+  var ER_GUIDE = {
+    instagram: { name: "Instagram", src: "IQFluence, Sept 2026", rows: [
+      [1e4, "1K–10K", 1.03, 2.79, 2.79, 6.62], [1e5, "10K–100K", 0.28, 0.97, 0.97, 3.20], [5e5, "100K–500K", 0.24, 0.87, 0.87, 2.72],
+      [1e6, "500K–1M", 0.27, 0.89, 0.89, 2.55], [Infinity, "1M+", 0.28, 0.83, 0.83, 2.24]] },
+    tiktok: { name: "TikTok", src: "Click Analytic, Oct 2026", rows: [
+      [5e3, "1K–5K", 5.98, 11.95, 13.40, 21.44], [1e4, "5K–10K", 5.15, 10.30, 11.67, 18.67], [5e4, "10K–50K", 4.06, 8.12, 9.13, 14.61],
+      [1e5, "50K–100K", 3.53, 7.05, 7.88, 12.61], [5e5, "100K–500K", 3.33, 6.65, 7.42, 11.87], [1e6, "500K–1M", 3.25, 6.49, 7.23, 11.57],
+      [Infinity, "1M+", 3.33, 6.66, 7.38, 11.81]] }
+  };
+  // null when there is nothing fair to compare with: another platform, under 1K followers, or an Instagram rate measured on views
+  function erGuide(f, plat, basis) {
+    var g = ER_GUIDE[String(plat || "").toLowerCase()];
+    if (!g || !(f >= 1e3) || (g.name === "Instagram" && basis === "views")) return null;
+    var w = g.rows.filter(function (x) { return f < x[0]; })[0];
+    return { name: g.name, src: g.src, size: w[1], low: w[2], a: w[3], b: w[4], strong: w[5],
+             typical: w[3] === w[4] ? w[3].toFixed(2) + "%" : w[3].toFixed(1) + "–" + w[4].toFixed(1) + "%" };
+  }
+  function erTag(v, g) {
+    return g && v != null ? tagFor(verdict(v, [g.strong, g.low]), "Strong from " + g.strong + "%, low under " + g.low + "%. Typical for " + g.name + ", " + g.size + " followers: " + g.typical + ". Source: " + g.src) : "";
+  }
+  // the scale under the rate: the grey band is what is typical, the black mark is this creator
+  function erScale(v, g) {
+    if (!g || v == null) return "";
+    var top = Math.max(g.strong, v) * 1.12, at = function (x) { return (Math.max(0, x) / top * 100).toFixed(1); };
+    return '<div class="pp-erg"><div class="pp-erg__bar" role="img" aria-label="' + esc("This creator " + pct2(v) + ", typical " + g.typical) + '"><i style="left:' + at(g.a === g.b ? g.a * .9 : g.a) + "%;width:" + at(g.a === g.b ? g.a * .2 : g.b - g.a) + '%"></i><b style="left:' + at(v) + '%"></b></div>'
+      + "<p>Typical for " + g.name + ", " + g.size + " followers: <strong>" + g.typical + "</strong></p><small>Source: " + esc(g.src) + "</small></div>";
   }
   function fakeTag(v, key) {
     var pair = bench(key); if (!pair) return "";
@@ -169,7 +197,7 @@
     "h2|Popular hashtags & mentions": "The hashtags and accounts the creator uses most in recent posts.",
     "Followers": "Total followers on the account on the date of the report. The small % is the recent change.",
     "Avg. likes": "Average likes per post over the creator's recent posts. \u201cHidden\u201d means the creator hides like counts on Instagram.",
-    "Engagement rate": "Average likes plus comments per post, divided by followers. The note compares it with creators of a similar size.",
+    "Engagement rate": "How much people react to a post. On Instagram: likes plus comments, divided by followers. On TikTok: reactions divided by views. The line under it shows what is typical for this platform and creator size.",
     "Fake followers": "Share of followers flagged as bots, inactive or suspicious accounts. The rest are real people.",
     "Fake likers": "Share of the people liking posts that are flagged as bots or suspicious accounts.",
     "Audience reachability": "How many accounts the followers themselves follow. People who follow fewer than 1,000 accounts are more likely to see this creator's posts in their feed.",
@@ -291,7 +319,6 @@
     placeAudience(a);
     if (!a) return renderSealed(c);
     if (a.basic) return renderBasic(a);
-    if (a.limited) return renderLimited(a);
     $("pp-posts-sec").before($("pp-real-sec"));   // Followers above the posts (Bido 2026-12-26)
     $("pp-h-real").textContent = "Followers";
     renderPosts(a);
@@ -303,7 +330,7 @@
     renderAudience(a);
     renderTags(a);
     renderStory(a);
-    $("pp-source").textContent = a.updated ? "Data as of " + day(a.updated) : "";
+    $("pp-source").textContent = (a.updated ? "Data as of " + day(a.updated) : "") + (a.limited ? (a.updated ? ". " : "") + "Some sections are not available for now." : "");
     addTips();
   }
 
@@ -319,6 +346,28 @@
 
   /* The report as a magazine (Bido 2026-11-03): contents cards up top, one figure and one short headline per chapter
      (Bido 2026-12-22), and a plain line under each chapter's title. Lines are built from the data, never invented. */
+  /* The boxes at the top (Bido 2026-12-26): only facts worked out here and shown nowhere else in the report. A box
+     appears only when its data is on file. */
+  function storyCards(a) {
+    var out = [], reel = a.avg_views == null, V = reel ? a.avg_reel_plays : a.avg_views, F = a.followers || D.creator.followers, kind = reel ? "Reel" : "post";
+    if (!V) return out;
+    var cs = (a.audience || {}).countries || [], top = cs.filter(function (x) { return /saudi/i.test(landName(x)); })[0] || cs[0];
+    if (top && top.pct) out.push({ sec: "pp-aud-sec", t: "Local reach", fig: "~" + num(Math.round(V * top.pct / 100)), head: "views from " + landName(top) + " on an average " + kind + " (estimate)", w: top.pct });
+    if (F) { var x = V / F; out.push({ sec: "pp-h-perf", t: "Beyond followers", fig: x >= 1 ? x.toFixed(1) + "x" : pct(x * 100, 0), head: x >= 1 ? "average views against follower count" : "average views as a share of followers", w: x * 100 }); }
+    var views = function (l) { return (l || []).filter(function (p) { return p.views > 0; }); };
+    var sp = views(a.sponsored_posts).map(function (p) { return p.views; }).sort(function (m, n) { return m - n; });
+    if (sp.length >= 3 && a.paid_views_pct == null) {
+      var k = sp.length >> 1, mid = sp.length % 2 ? sp[k] : (sp[k - 1] + sp[k]) / 2, share = mid / V * 100;
+      out.push({ sec: "pp-sponsored-sec", t: "Ad strength", fig: Math.round(share) + "%", head: "of usual views on a typical sponsored post", w: share });
+    }
+    var seen = {}, all = views((a.recent_posts || []).concat(a.sponsored_posts || [])).filter(function (p) { return seen[p.url] ? false : (seen[p.url] = 1); });
+    if (all.length >= 5) {
+      // the line to pass is half the average views, rounded to one figure, so it is set the same way for everyone
+      var u = Math.pow(10, Math.floor(Math.log10(V / 2))), line = Math.round(V / 2 / u) * u, hit = all.filter(function (p) { return p.views >= line; }).length;
+      out.push({ sec: "pp-recent-sec", t: "Consistency", fig: hit + " of " + all.length, head: "recent and sponsored posts passed " + num(line) + " views", w: hit / all.length * 100 });
+    }
+    return out;
+  }
   function renderStory(a) {
     var old = $("pp-story"); if (old) old.remove();
     [].forEach.call(document.querySelectorAll(".pp-head__story"), function (n) { n.remove(); });
@@ -347,11 +396,16 @@
     var tags = (a.hashtags || []).filter(function (h) { return String(h.tag).charAt(0) !== "@"; });
     if (tags.length) out.push({ sec: "pp-tags-sec", fig: String(tags[0].tag), head: "most used hashtag",
       line: "Most used: " + tags.slice(0, 3).map(function (h) { return h.tag; }).join(", ") + "." });
-    if (!out.length) return;
-    var box = document.createElement("nav"); box.id = "pp-story"; box.className = "pp-story"; box.setAttribute("aria-label", "In this report");
-    box.innerHTML = '<p class="pp-story__k">In this report</p><div class="pp-story__cards" data-n="' + out.length + '">' + out.map(function (o, i) {
-      return '<a class="pp-story__card" href="#' + o.sec + '" data-sec="' + o.sec + '">'
-        + '<b class="pp-story__fig"' + arDir(o.fig) + ">" + esc(o.fig) + '</b> <span class="pp-story__head">' + esc(o.head) + "</span></a>";
+    out.forEach(function (o) {
+      var t = $(o.sec); t = t && (t.closest(".pp-page") || t); var h = t && t.querySelector(".pp-head");
+      if (h) h.insertAdjacentHTML("beforeend", '<p class="pp-head__story">' + esc(o.line) + "</p>");
+    });
+    var cards = storyCards(a);
+    if (!cards.length) return;
+    var box = document.createElement("nav"); box.id = "pp-story"; box.className = "pp-story"; box.setAttribute("aria-label", "Key facts");
+    box.innerHTML = '<p class="pp-story__k">Key facts</p><div class="pp-story__cards" data-n="' + cards.length + '">' + cards.map(function (o) {
+      return '<a class="pp-story__card" href="#' + o.sec + '" data-sec="' + o.sec + '"><span class="pp-story__t">' + o.t + '</span>'
+        + '<b class="pp-story__fig">' + esc(o.fig) + '</b> <span class="pp-story__head">' + esc(o.head) + '</span><i class="pp-story__m" aria-hidden="true"><i style="width:' + Math.max(3, Math.min(100, o.w)).toFixed(0) + '%"></i></i></a>';
     }).join("") + "</div>";
     var at = $("pp-plat") && !$("pp-plat").hidden ? $("pp-plat") : $("pp-id");
     var band = $("pp-gate-band"); if (band && band.previousElementSibling === $("pp-id")) at = band;
@@ -360,10 +414,6 @@
       var k = e.target.closest("[data-sec]"); if (!k) return; e.preventDefault();
       var t = $(k.getAttribute("data-sec")); t = t && (t.closest(".pp-page") || t);
       if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
-    out.forEach(function (o) {
-      var t = $(o.sec); t = t && (t.closest(".pp-page") || t); var h = t && t.querySelector(".pp-head");
-      if (h) h.insertAdjacentHTML("beforeend", '<p class="pp-head__story">' + esc(o.line) + "</p>");
     });
   }
 
@@ -406,10 +456,14 @@
     ["pp-perf-tabs", "pp-aud-tabs"].forEach(function (id) { $(id).innerHTML = ""; });
     ["pp-posts-sec", "pp-net-sec", "pp-aud-sec", "pp-tags-sec"].forEach(function (id) { $(id).hidden = false; });
     var pend = ["Audience countries, age and gender", "real versus fake followers", "brand affinity"];
-    $("pp-sponsored-sec").hidden = true;
+    $("pp-sponsored").innerHTML = "";
     if (a.top_posts && a.top_posts.length) renderPosts(a);
     renderRecent(a);
     renderCollab(a);
+    [["pp-sponsored-sec", "pp-sponsored"], ["pp-recent-sec", "pp-recent"], ["pp-collab-sec", "pp-collab"]].forEach(function (x) {
+      $(x[0]).hidden = false;
+      if (!$(x[1]).innerHTML || $(x[1]).querySelector(".pp-na")) $(x[1]).innerHTML = ghost;
+    });
     if (a.hashtags && a.hashtags.length) renderTags(a);
     if (a.avg_likes != null || a.avg_views != null) renderBasicPerf(a);
     var c = D.creator, asked = (D.requested || []).indexOf(PLAT) !== -1;
@@ -429,38 +483,14 @@
     $("pp-source").textContent = "Basic public numbers" + (a.updated ? " as of " + day(a.updated) : "") + ". Audience and brand sections are pending.";
   }
 
-  /* a limited analysis (setting analysis_limited_selections, Bido 2026-12-21): views, engagement, likes,
-     audience countries and gender, and interests are real; every other part is held back by the server and
-     drawn here as a blurred block that says "Not available for now". Nothing real sits behind the blur. */
-  function naBlock(what) {
+  /* One complete report for every creator (Bido 2026-12-26): every panel always has its place and title. A panel with
+     data is open; one without is blurred and locked. What a selection shows or locks is decided by the server only
+     (setting analysis_limited_selections, LIMITED_KEEP), which never sends the locked parts: nothing real sits behind the blur. */
+  function naBlock() {
     return '<div class="pp-na pp-na--x"><div class="pp-pending__ghost" aria-hidden="true"><i style="width:82%"></i><i style="width:64%"></i><i style="width:90%"></i><i style="width:48%"></i></div>'
-      + '<div class="pp-lk__veil"><span>' + hvi("lock") + "Not available for now</span></div>"
-      + (what ? '<p class="pp-na__what">' + esc(what) + "</p>" : "") + "</div>";
+      + '<div class="pp-lk__veil"><span>' + hvi("lock") + "Not available for now</span></div></div>";
   }
-  function renderLimited(a) {
-    $("pp-posts-sec").before($("pp-real-sec"));   // Followers above the posts (Bido 2026-12-26)
-    $("pp-h-real").textContent = "Followers";
-    $("pp-posts-sec").hidden = false;
-    $("pp-posts").innerHTML = naBlock("Top and sponsored posts");
-    ["pp-sponsored-sec", "pp-recent-sec", "pp-collab-sec"].forEach(function (id) { var n = $(id); if (n) n.hidden = true; });
-    $("pp-real").innerHTML = naBlock("Real and fake followers, growth");
-    $("pp-real-sec").hidden = false;
-    renderPerf(a);
-    $("pp-perf").insertAdjacentHTML("afterend", naBlock("Comments, reach, impressions, stories and paid performance"));
-    renderNetwork(a);
-    $("pp-net-sec").hidden = false;
-    $("pp-net").insertAdjacentHTML("afterend", naBlock("Brand affinity and content languages"));
-    var au = a.audience || {}, geo = au.gender || (au.countries && au.countries.length), known = hasAudience(a);
-    if (known) renderAudience(a);
-    else { $("pp-aud-tabs").innerHTML = ""; $("pp-aud").innerHTML = ""; }
-    $("pp-aud-sec").hidden = false;
-    $("pp-aud").insertAdjacentHTML("afterend", naBlock((geo ? "" : "Audience countries and gender are not on file for this platform. ") + "Age, cities, languages" + (known ? "" : ", audience interests") + " and brand affinity"));
-    $("pp-tags-sec").hidden = false;
-    $("pp-tags").innerHTML = naBlock("Hashtags and mentions");
-    renderStory(a);
-    $("pp-source").textContent = (a.updated ? "Data as of " + day(a.updated) + ". " : "") + "Some sections are not available for now.";
-    addTips();
-  }
+  function lockCard(title) { return '<div class="pp-card pp-lockcard"><h3 class="pp-h3">' + esc(title) + "</h3>" + naBlock() + "</div>"; }
 
   /* the AI summary in one short line (Bido 2026-12-21): its first sentence, cut at a word under 140 characters */
   function shortBio(t) {
@@ -481,10 +511,11 @@
     var line = [a && a.handle ? "@" + String(a.handle).replace(/^@/, "") : "", a && a.account_type ? a.account_type + " account" : "",
       (a && a.location) || c.city || ""].filter(Boolean);
     var hl = D.gate && D.gate.state !== "unlocked" ? D.gate.headline : null;
+    var eg = a ? erGuide(a.followers || c.followers, a.platform || PLAT, a.er_basis) : null;
     var key = hl ? [] : a ? [
       ["Followers", num(a.followers || c.followers), delta(a.followers_change_pct)],
       ["Avg. likes", a.likes_hidden ? "Hidden" : num(a.avg_likes), delta(a.avg_likes_change_pct)],
-      ["Engagement rate", pct2(a.er), erTag(a.er, a.followers || c.followers)]
+      ["Engagement rate", pct2(a.er), erTag(a.er, eg) + (eg && a.er != null ? '<small class="pp-key__n">Typical ' + eg.typical + " for " + eg.name + ", " + eg.size + "</small>" : "")]
     ] : [["Followers", num(c.followers), ""], ["Tier", c.tier || BANDS[c.band] || "—", ""], ["Based in", c.city || "—", ""]];
     // The photo at its own size: never stretched past its pixels, never cropped.
     var src = (a && a.photo_url) || c.photo_url;
@@ -640,14 +671,14 @@
   function freeStrip(g) {
     var hl = g.headline || {};
     var plats = (hl.platforms || []).map(function (p) { return '<span class="pp-free__pm" title="' + esc(p) + '">' + icon(p) + "</span>"; }).join("");
-    var band = bandOf(hl.er_followers || hl.followers || 0), pair = bench("er", band), v = hl.er != null ? verdict(hl.er, pair) : null;
+    var eg = erGuide(hl.er_followers || hl.followers, hl.er_platform || PLAT || (hl.platforms || [])[0], hl.er_basis);
     return '<section class="pp-free" aria-label="Headline numbers"><dl>' +
       "<div><dt>Followers</dt><dd>" + (hl.followers ? num(hl.followers) : "—") + "</dd></div>" +
       '<div><dt>Platforms</dt><dd><span class="pp-free__pms">' + (plats || "—") + "</span></dd></div>" +
       "<div><dt>Avg views</dt><dd>" + (hl.avg_views != null ? num(hl.avg_views) : "—") + "</dd></div>" +
-      "<div><dt>Engagement</dt><dd>" + (hl.er != null ? (+hl.er).toFixed(1) + "%" + (hl.er != null ? erTag(hl.er, hl.er_followers || hl.followers) : "") : "—") + "</dd></div></dl>" +
+      "<div><dt>Engagement</dt><dd>" + (hl.er != null ? (+hl.er).toFixed(1) + "%" + erTag(hl.er, eg) : "—") + "</dd></div></dl>" +
       '<p class="pp-free__note">From public profile data' + (hl.updated ? ", " + esc(day(hl.updated)) : "") + "." +
-      (v ? " " + VWORD[v] + " against the industry guide for creators of this size." : "") + "</p></section>";
+      (eg && hl.er != null ? " Typical engagement for " + eg.name + ", " + eg.size + " followers: " + eg.typical + " (" + esc(eg.src) + ")." : "") + "</p></section>";
   }
   /* The locked page is the real analysis page: the same sections, cards and
      tabs, in the same order, drawn by the same functions from the SAMPLE
@@ -944,8 +975,8 @@
   function renderRecent(a) {
     var rec = a.recent_posts || [], sec = $("pp-recent-sec");
     if (!sec) return;
-    sec.hidden = !rec.length;
-    if (!rec.length) return;
+    sec.hidden = false;
+    if (!rec.length) { $("pp-recent").innerHTML = naBlock(); $("pp-recent").onclick = null; return; }
     $("pp-recent").innerHTML = postGrid(rec, false, true);
     if (!(D && D.sample)) LIVEPOST.watch($("pp-recent"));
     $("pp-recent").onclick = function (e) {
@@ -968,8 +999,8 @@
     var sec = $("pp-collab-sec");
     if (!sec) return;
     var list = (a.brands || []).filter(function (b) { return b && b.logo; }).slice(0, 36);
-    sec.hidden = !list.length;
-    if (!list.length) return;
+    sec.hidden = false;
+    if (!list.length) { $("pp-collab").innerHTML = naBlock(); return; }
     $("pp-collab").innerHTML = '<div class="pp-logos">' + list.map(function (b) {
       return '<span class="pp-logo pp-logo--wall" role="img" aria-label="' + esc(b.name) + '" style="background-image:url(\'' + logoSrc(b.logo) + '\');background-size:' + logoSize(b.logo_w) + '"></span>'; }).join("") + "</div>";
   }
@@ -978,9 +1009,9 @@
     brandLogos(a);
     var top = a.top_posts || [], sp = a.sponsored_posts || [];
     $("pp-posts-sec").hidden = false;
-    $("pp-posts").innerHTML = top.length ? postGrid(top, false) : naBlock("Popular posts");
-    $("pp-sponsored-sec").hidden = !sp.length;
-    $("pp-sponsored").innerHTML = sp.length ? postGrid(sp, true) : "";
+    $("pp-posts").innerHTML = top.length ? postGrid(top, false) : naBlock();
+    $("pp-sponsored-sec").hidden = false;
+    $("pp-sponsored").innerHTML = sp.length ? postGrid(sp, true) : naBlock();
     [["pp-posts", top], ["pp-sponsored", sp]].forEach(function (g) {
       if (!(D && D.sample)) LIVEPOST.watch($(g[0]));
       $(g[0]).onclick = function (e) {
@@ -1031,13 +1062,12 @@
     if (gr.length >= 2) cards.push('<div class="pp-card"><h3 class="pp-h3">Followers growth</h3>' + chart(gr, "followers", "#14884a", "#e7f7ed") + "</div>");
     var gl = (a.growth || []).filter(function (x) { return x.avg_likes != null; });
     if (gl.length >= 2) cards.push('<div class="pp-card"><h3 class="pp-h3">Likes growth</h3>' + chart(gl, "avg_likes", "#ff691e", "#fff1e8") + "</div>");
+    if (!a.fake_locked && a.fake_followers_pct == null && a.fake_likers_pct == null) cards.push(lockCard("Fake followers and likers"));
+    if (!(au.reachability && au.reachability.length)) cards.push(lockCard("Audience reachability"));
+    if (!a.fake_followers_dist) cards.push(lockCard("Fake followers distribution"));
+    if (gr.length < 2) cards.push(lockCard("Followers growth"));
+    if (gl.length < 2) cards.push(lockCard("Likes growth"));
     if (cards.length) out += '<div class="pp-two">' + cards.join("") + "</div>";
-    // Parts this report does not carry: one blurred, locked block that names them (Bido 2026-12-26). Nothing real sits behind it.
-    var miss = [];
-    if (!a.fake_locked && a.fake_followers_pct == null && a.fake_likers_pct == null) miss.push("fake followers");
-    if (!(au.reachability && au.reachability.length)) miss.push("audience reachability");
-    if (gr.length < 2) miss.push("followers growth");
-    if (miss.length) { var w = miss.join(", "); out += naBlock(w.charAt(0).toUpperCase() + w.slice(1)); }
     $("pp-real-sec").hidden = !out;
     $("pp-real").innerHTML = out;
   }
@@ -1082,8 +1112,8 @@
   /* content: all content / reels / stories, collaborations, ER distribution */
   function renderPerf(a) {
     var list = [];
-    function erBlock(v, note, label) {
-      return '<div class="pp-er"><span class="pp-er__label">' + label + "</span><b>" + pct2(v) + "</b>" + erTag(v, a.followers || (D.creator && D.creator.followers)) + (note ? "<p>" + esc(note) + "</p>" : "") + "</div>";
+    function erBlock(v, note, label, g) {
+      return '<div class="pp-er"><span class="pp-er__label">' + label + "</span><b>" + pct2(v) + "</b>" + erTag(v, g) + erScale(v, g) + (note ? "<p>" + esc(note) + "</p>" : "") + "</div>";
     }
     var all = [];
     if (a.est_impressions != null) all.push({ label: "Estimated impressions", v: a.est_impressions, text: num(a.est_impressions) });
@@ -1096,7 +1126,7 @@
     function tag(list, map) { if (R) list.forEach(function (x) { x.ref = R[map[x.label]]; }); return list; }
     var M = { "Estimated impressions": "impressions", "Estimated reach": "reach", "Average views": "views", "Average likes": "likes",
               "Average comments": "comments", "Average reel plays": "views", "Average shares": "shares" };
-    list.push({ label: "All content", html: erBlock(a.er, a.er_note, "Engagement rate") + (R ? scaled(tag(all, M), "#5b4bd6") : rows(all, "#5b4bd6")) });
+    list.push({ label: "All content", html: erBlock(a.er, a.er_note, "Engagement rate", erGuide(a.followers || (D.creator && D.creator.followers), a.platform || PLAT, a.er_basis)) + (R ? scaled(tag(all, M), "#5b4bd6") : rows(all, "#5b4bd6")) });
     var reels = [];
     if (a.avg_reel_plays != null) reels.push({ label: "Average reel plays", v: a.avg_reel_plays, text: num(a.avg_reel_plays) });
     if (a.avg_reel_likes != null) reels.push({ label: "Average likes", v: a.avg_reel_likes, text: num(a.avg_reel_likes) });
@@ -1126,6 +1156,18 @@
       + co.map(function (x) { return "<div><span>" + x[0] + "</span><b>" + x[1] + '</b><small class="pp-said pp-said--' + x[2][0] + '">' + esc(x[2][1]) + "</small></div>"; }).join("") + "</div>"
       + '<p class="pp-rows__key">100% means sponsored posts do as well as the creator\'s normal posts</p></div>';
     if (a.er_dist) out += '<div class="pp-collab pp-card"><h3 class="pp-h3">Engagement rate distribution</h3>' + dist(a.er_dist, "#14884a") + "</div>";
+    if (!a.basic) {
+      var ig = /instagram/i.test(PLAT || ""), miss = [];
+      if (a.avg_comments == null) miss.push("Average comments");
+      if (a.avg_reel_shares == null) miss.push("Average shares");
+      if (a.est_reach == null) miss.push("Estimated reach");
+      if (a.est_impressions == null) miss.push("Estimated impressions");
+      if (ig && a.avg_reel_plays == null && a.avg_reel_likes == null && a.reels_er == null) miss.push("Reels");
+      if (ig && a.story_reach == null && a.story_impressions == null) miss.push("Stories");
+      if (!co.length) miss.push("Collaborations");
+      if (!a.er_dist) miss.push("Engagement rate distribution");
+      if (miss.length) out += '<div class="pp-grid pp-lockgrid">' + miss.map(lockCard).join("") + "</div>";
+    }
     if (out) $("pp-perf").insertAdjacentHTML("beforeend", out);
   }
 
@@ -1136,9 +1178,12 @@
     if (brands.length) out += '<div class="pp-card"><h3 class="pp-h3">Creator brand affinity</h3><div class="pp-logos">' + brands.map(function (b) {
       return '<span class="pp-logo pp-logo--wall" role="img" aria-label="' + esc(b.name) + '" style="background-image:url(\'' + esc(b.logo) + '\');background-size:' + logoSize(b.logo_w) + '"></span>';
     }).join("") + "</div></div>";
+    else out += lockCard("Creator brand affinity");
     if (ci.length) out += '<div class="pp-card"><h3 class="pp-h3">Creator interests</h3><div class="pp-chips">' + ci.map(function (x) { return '<span class="pp-chip">' + esc(x) + "</span>"; }).join("") + "</div></div>";
+    else out += lockCard("Creator interests");
     if (langs.length) out += '<div class="pp-card"><h3 class="pp-h3">Content languages</h3><div class="pp-chips">' + langs.map(function (x) { return '<span class="pp-chip">' + esc(x) + "</span>"; }).join("") + "</div></div>";
-    if (out) out = '<div class="pp-two">' + out + "</div>";
+    else out += lockCard("Content languages");
+    out = '<div class="pp-two">' + out + "</div>";
     $("pp-net-sec").hidden = !out;
     $("pp-net").innerHTML = out;
   }
@@ -1151,18 +1196,16 @@
       return '<div class="pp-card pp-list"><h3 class="pp-h3">' + title + "</h3>" + items.map(function (h) {
         return "<div><span" + arDir(h.tag) + ">" + esc(h.tag) + "</span><b>" + (h.count == null ? "" : pct2(h.count)) + "</b></div>"; }).join("") + "</div>";
     }
-    var out = (tags.length || ments.length) ? '<div class="pp-two">' + (tags.length ? list("Popular hashtags", tags) : "") + (ments.length ? list("Popular mentions", ments) : "") + "</div>" : "";
+    var out = '<div class="pp-two">' + (tags.length ? list("Popular hashtags", tags) : lockCard("Popular hashtags")) + (ments.length ? list("Popular mentions", ments) : lockCard("Popular mentions")) + "</div>";
     $("pp-tags-sec").hidden = !out;
     $("pp-tags").innerHTML = out;
   }
 
   /* audience: followers and, when on file, likers */
   function renderAudience(a) {
-    if (!hasAudience(a) && !(a.audience_likers && Object.keys(a.audience_likers).length)) {
-      $("pp-aud-tabs").innerHTML = ""; $("pp-aud").innerHTML = naBlock("Audience countries, age, gender and interests"); return;
-    }
     var list = [{ label: "Followers", au: a.audience || {} }];
     if (a.audience_likers && Object.keys(a.audience_likers).length) list.push({ label: "Likers", au: a.audience_likers });
+    $("pp-aud-sec").hidden = false;
     tabs("pp-aud-tabs", "pp-aud", list, function (t) { return audience(t.au, t.label === "Followers"); });
   }
   function bars(items, key, colour) {
@@ -1177,7 +1220,7 @@
     var out = "", cs = au.countries || [];
     out += cs.length ? '<div class="pp-stamps">' + cs.slice(0, 5).map(function (c, i) {
       return '<div class="pp-stamp' + (i === 0 ? " pp-stamp--lead" : "") + '">' + landFlag(c) + "<b>" + pct(c.pct) + "</b><span>" + esc(landName(c)) + "</span></div>";
-    }).join("") + "</div>" : "";
+    }).join("") + "</div>" : main ? lockCard("Countries") : "";
     var panels = [];
     if (au.gender) {
       var f = +au.gender.female || 0, m = +au.gender.male || 0, t = f + m || 1;
@@ -1187,7 +1230,9 @@
         + '<i style="width:' + (f / t * 100) + '%;background:#ff691e"></i><i style="width:' + (m / t * 100) + '%;background:#121212"></i></div>'
         + '<div class="pp-split__key"><span><i style="background:#ff691e"></i>Female <b>' + pct2(f) + '</b></span><span><i style="background:#121212"></i>Male <b>' + pct2(m) + "</b></span></div></div>");
     }
+    else if (main) panels.push(lockCard("Gender"));
     if (au.ages && au.ages.length) panels.push('<div class="pp-card"><h3 class="pp-h3">Age</h3>' + bars(au.ages.slice().sort(AGE_ORDER), function (r) { return esc(r.name); }, "#ff691e") + "</div>");
+    else if (main) panels.push(lockCard("Age"));
     if ((au.ages_female && au.ages_female.length) || (au.ages_male && au.ages_male.length)) {
       var names = {}; (au.ages_female || []).concat(au.ages_male || []).forEach(function (r) { names[r.name] = 1; });
       var fm = {}, mm = {}; (au.ages_female || []).forEach(function (r) { fm[r.name] = r.pct; }); (au.ages_male || []).forEach(function (r) { mm[r.name] = r.pct; });
@@ -1198,15 +1243,18 @@
           + '<p><i style="--w:' + ((mm[n] || 0) / peak * 100).toFixed(1) + '%;--c:#121212"></i><b>' + pct2(mm[n] || 0) + "</b></p></div></div>";
       }).join("") + '<div class="pp-split__key"><span><i style="background:#ff691e"></i>Female</span><span><i style="background:#121212"></i>Male</span></div></div>');
     }
+    else if (main) panels.push(lockCard("Age by gender"));
     // The stamps above already give the top five; only countries past them are listed (Bido 2026-12-22).
     if (cs.length > 5) panels.push('<div class="pp-card"><h3 class="pp-h3">Other countries</h3>' + bars(cs.slice(5), function (r) { return landFlag(r) + " " + esc(landName(r)); }) + "</div>");
     if (au.cities && au.cities.length) panels.push('<div class="pp-card"><h3 class="pp-h3">Location by city</h3>' + bars(au.cities, function (r) { return esc(r.name); }) + "</div>");
+    else if (main) panels.push(lockCard("Location by city"));
     if (au.languages && au.languages.length) panels.push('<div class="pp-card"><h3 class="pp-h3">Languages</h3>' + bars(au.languages, function (r) { return esc(r.name); }, "#8a7a68") + "</div>");
+    else if (main) panels.push(lockCard("Languages"));
     var wide = [];
     if (au.interests && au.interests.length) wide.push('<div class="pp-card pp-card--long"><h3 class="pp-h3">Audience interests</h3>' + bars(au.interests, function (r) { return esc(r.name); }, "#14884a") + "</div>");
-    // always on the page: with nothing on file it says so, blurred and locked (Bido 2026-12-26)
-    else if (main) wide.push('<div class="pp-card"><h3 class="pp-h3">Audience interests</h3>' + naBlock("") + "</div>");
+    else if (main) wide.push(lockCard("Audience interests"));
     if (au.brand_affinity && au.brand_affinity.length) wide.push('<div class="pp-card pp-card--long"><h3 class="pp-h3">Audience brand affinity</h3>' + bars(au.brand_affinity, function (r) { return esc(r.name); }, "#5b4bd6") + "</div>");
+    else if (main) wide.push(lockCard("Audience brand affinity"));
     return out + '<div class="pp-grid">' + panels.join("") + "</div>" + (wide.length ? '<div class="pp-two">' + wide.join("") + "</div>" : "");
   }
 

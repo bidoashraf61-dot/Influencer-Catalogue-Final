@@ -651,7 +651,12 @@ html.pp-printing .pp-post__media[data-live] > .pp-post__none { visibility: visib
 
 /* limited analysis: held-back sections (Bido 2026-12-21) */
 .pp-na { position: relative; min-height: 140px; margin-top: 14px; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }
-.pp-na__what { position: absolute; left: 0; right: 0; bottom: 12px; margin: 0; padding: 0 16px; text-align: center; font-size: 12px; color: var(--muted, #5a5a5a); z-index: 2; }
+/* a locked panel keeps its card and title (Bido 2026-12-26) */
+.pp-lockcard .pp-na { min-height: 120px; margin-top: 8px; border: 0; }
+.pp-lockcard .pp-pending__ghost { padding: 8px 0; }
+.pp-lockcard .pp-trust { display: none; }
+#pp-aud .pp-pane > .pp-lockcard, .pp-pane > .pp-lockcard { margin-bottom: 16px; }
+.pp-lockgrid { margin-top: 20px; }
 /* buttons on the dark cover (Share with client): light outline, never black on black (Bido 2026-12-21) */
 .pp-id .pp-actions .rs-btn--line, .pp-id .pp-actions .pp-btn:not(.rs-btn--lime) { color: #fff; border-color: rgba(255,255,255,.7); background: transparent; }
 .pp-id .pp-actions .rs-btn--line svg, .pp-id .pp-actions .pp-btn svg { color: inherit; stroke: currentColor; }
@@ -768,3 +773,15 @@ html.pp-printing .pp-post__media.is-pic-wait::before { display: none; }
 @media print { .pp-samplerow { display: none; } }
 /* A country with no flag (a name that is not a country): the name still sits under the figure. */
 .pp-stamp > b:first-child, .pp-stamp > b:first-child + span { grid-column: 1 / -1; }
+
+/* engagement benchmark under the rate, and the key-fact boxes (Bido 2026-12-26) */
+.pp-key__n { flex-basis: 100%; font: 500 12px/1.35 var(--body, inherit); letter-spacing: 0; text-transform: none; color: #3d3d2a; }
+.pp-erg { margin-top: 14px; }
+.pp-erg__bar { position: relative; height: 8px; border-radius: 4px; background: #d9d0c4; margin: 6px 0 12px; }
+.pp-erg__bar i { position: absolute; top: 0; height: 8px; min-width: 4px; background: #7b7266; border-radius: 2px; }
+.pp-er .pp-erg__bar b { position: absolute; top: -4px; width: 4px; height: 16px; margin: 0 0 0 -2px; border-radius: 2px; background: var(--ink); font-size: 0; }
+.pp-erg small { font-size: 12px; color: #5a5a5a; }
+.pp-story__t { font-size: 13px; color: #5a5a5a; font-weight: 600; }
+.pp-story__card .pp-story__head { font-size: 15px; font-weight: 500; }
+.pp-story__m { display: block; height: 6px; border-radius: 3px; background: #e4ddd3; margin-top: auto; }
+.pp-story__m i { display: block; height: 6px; border-radius: 3px; background: var(--ink); }
