@@ -282,9 +282,8 @@
       var rq = $("pp-request-sec"); if (rq) rq.remove();
       return renderGate(c, gate);
     }
-    // "Full analysis ready" only when this platform's full analysis is really on file (Bido 2026-12-22);
-    // otherwise just the sample preview, which every page keeps.
-    $("pp-id").insertAdjacentElement("afterend", D.sample ? sampleBand() : hasAudience(a) && !a.limited ? gateBand(c, gate) : sampleRow());
+    // An open analysis needs no panel above it; without one the page offers the sample and the request (Bido 2026-12-26).
+    if (D.sample || !a || a.basic) $("pp-id").insertAdjacentElement("afterend", D.sample ? sampleBand() : sampleRow());
     renderPlatforms(c);
     $("pp-sealed").hidden = !!a;
     $("pp-pages").hidden = !a;
@@ -311,7 +310,7 @@
   // The audience opens the report (Bido 2026-12-22); with nothing on file it keeps its old place, before the hashtags.
   function hasAudience(a) {
     var au = (a && a.audience) || {};
-    return !!(a && !a.basic && (au.gender || ["countries", "ages", "cities"].some(function (k) { return au[k] && au[k].length; })));
+    return !!(a && !a.basic && (au.gender || ["countries", "ages", "cities", "interests"].some(function (k) { return au[k] && au[k].length; })));
   }
   function placeAudience(a) {
     var sec = $("pp-aud-sec");
@@ -415,7 +414,7 @@
     if (a.avg_likes != null || a.avg_views != null) renderBasicPerf(a);
     var c = D.creator, asked = (D.requested || []).indexOf(PLAT) !== -1;
     var old = $("pp-request-sec"); if (old) old.remove();
-    $("pp-source").insertAdjacentHTML("afterend", '<section class="pp-page" id="pp-request-sec"><div class="pp-request"><div><b>Want the full ' + esc(PLAT || "") + ' analysis?</b>'
+    $("pp-gate-band").insertAdjacentHTML("afterend", '<section class="pp-request-sec" id="pp-request-sec"><div class="pp-request"><div><b>Want the full ' + esc(PLAT || "") + ' analysis?</b>'
       + '<p>Audience countries, age and gender, real versus fake followers and brand affinity are pending for ' + esc(c.name) + ".</p></div>"
       + '<button type="button" class="pp-btn" id="pp-ask"' + (asked ? " disabled" : "") + ">" + (asked ? "Requested ✓" : "Request full analysis") + "</button>"
       + '<p class="pp-sealed__done" id="pp-ask-done"' + (asked ? "" : " hidden") + ">Your request is with the HelloVoice team — we will add it and let you know.</p></div></section>");
@@ -451,11 +450,11 @@
     renderNetwork(a);
     $("pp-net-sec").hidden = false;
     $("pp-net").insertAdjacentHTML("afterend", naBlock("Brand affinity and content languages"));
-    var au = a.audience || {};
-    if (au.gender || (au.countries && au.countries.length)) renderAudience(a);
+    var au = a.audience || {}, geo = au.gender || (au.countries && au.countries.length), known = hasAudience(a);
+    if (known) renderAudience(a);
     else { $("pp-aud-tabs").innerHTML = ""; $("pp-aud").innerHTML = ""; }
     $("pp-aud-sec").hidden = false;
-    $("pp-aud").insertAdjacentHTML("afterend", naBlock((au.gender || (au.countries && au.countries.length) ? "" : "Audience countries and gender are not on file for this platform. ") + "Age, cities, languages, audience interests and brand affinity"));
+    $("pp-aud").insertAdjacentHTML("afterend", naBlock((geo ? "" : "Audience countries and gender are not on file for this platform. ") + "Age, cities, languages" + (known ? "" : ", audience interests") + " and brand affinity"));
     $("pp-tags-sec").hidden = false;
     $("pp-tags").innerHTML = naBlock("Hashtags and mentions");
     renderStory(a);
@@ -543,9 +542,7 @@
       requested: ["lock", "Request sent", "You asked for " + esc(c.name) + "'s full analysis on <b>" + esc(when(g.requested_at)) +
         "</b>. HelloVoice is reviewing it; your bell tells you when it opens.", '<button type="button" class="pp-gbtn" disabled>' + hvi("unlock") + "Requested</button>"],
       outside: ["lock", "Full analysis of " + esc(c.name), "Add this creator to one of your selections, then request the full analysis.",
-        '<button type="button" class="pp-gbtn is-off" aria-disabled="true" title="Add this creator to a selection first.">' + hvi("unlock") + ASK + "</button>"],
-      unlocked: ["unlock", "Full analysis ready", (g.granted_at ? "Opened for you on <b>" + esc(when(g.granted_at)) + "</b>. " : "") +
-        "Every section is live: audience, authenticity, content and brand history, and the PDF.", '<button type="button" class="pp-gbtn" id="pp-view-full">' + hvi("unlock") + "View full analysis</button>"]
+        '<button type="button" class="pp-gbtn is-off" aria-disabled="true" title="Add this creator to a selection first.">' + hvi("unlock") + ASK + "</button>"]
     }[g.state] || ["lock", "Full analysis", "", ""];
     box.innerHTML = '<span class="pp-req__lock">' + hvi(st[0]) + '</span><div><h2 class="pp-req__h">' + st[1] + "</h2><p>" + st[2] + '</p><p class="pp-req__err" role="alert" hidden></p></div><div class="pp-req__side">' + st[3] + "</div>";
     // General rule (owner, 2026-10-15): every profile-analysis page can preview the FULL analysis with sample
@@ -563,8 +560,6 @@
         })
         .catch(function () { ask.disabled = false; var e = box.querySelector(".pp-req__err"); e.textContent = "Could not reach the server. Please try again."; e.hidden = false; });
     });
-    var view = box.querySelector("#pp-view-full");
-    if (view) view.addEventListener("click", function () { var p = $("pp-pages").hidden ? $("pp-sealed") : $("pp-pages"); if (p) p.scrollIntoView({ behavior: "smooth", block: "start" }); });
     return box;
   }
   /* ------------------------------------------- the sample full analysis (item 39; owner, 2026-10-15)
@@ -1164,11 +1159,11 @@
   /* audience: followers and, when on file, likers */
   function renderAudience(a) {
     if (!hasAudience(a) && !(a.audience_likers && Object.keys(a.audience_likers).length)) {
-      $("pp-aud-tabs").innerHTML = ""; $("pp-aud").innerHTML = naBlock("Audience countries, age and gender"); return;
+      $("pp-aud-tabs").innerHTML = ""; $("pp-aud").innerHTML = naBlock("Audience countries, age, gender and interests"); return;
     }
     var list = [{ label: "Followers", au: a.audience || {} }];
     if (a.audience_likers && Object.keys(a.audience_likers).length) list.push({ label: "Likers", au: a.audience_likers });
-    tabs("pp-aud-tabs", "pp-aud", list, function (t) { return audience(t.au); });
+    tabs("pp-aud-tabs", "pp-aud", list, function (t) { return audience(t.au, t.label === "Followers"); });
   }
   function bars(items, key, colour) {
     if (!items || !items.length) return "";
@@ -1178,7 +1173,7 @@
     }).join("");
   }
   var AGE_ORDER = function (x, y) { return String(x.name).localeCompare(String(y.name), "en", { numeric: true }); };
-  function audience(au) {
+  function audience(au, main) {
     var out = "", cs = au.countries || [];
     out += cs.length ? '<div class="pp-stamps">' + cs.slice(0, 5).map(function (c, i) {
       return '<div class="pp-stamp' + (i === 0 ? " pp-stamp--lead" : "") + '">' + landFlag(c) + "<b>" + pct(c.pct) + "</b><span>" + esc(landName(c)) + "</span></div>";
@@ -1209,6 +1204,8 @@
     if (au.languages && au.languages.length) panels.push('<div class="pp-card"><h3 class="pp-h3">Languages</h3>' + bars(au.languages, function (r) { return esc(r.name); }, "#8a7a68") + "</div>");
     var wide = [];
     if (au.interests && au.interests.length) wide.push('<div class="pp-card pp-card--long"><h3 class="pp-h3">Audience interests</h3>' + bars(au.interests, function (r) { return esc(r.name); }, "#14884a") + "</div>");
+    // always on the page: with nothing on file it says so, blurred and locked (Bido 2026-12-26)
+    else if (main) wide.push('<div class="pp-card"><h3 class="pp-h3">Audience interests</h3>' + naBlock("") + "</div>");
     if (au.brand_affinity && au.brand_affinity.length) wide.push('<div class="pp-card pp-card--long"><h3 class="pp-h3">Audience brand affinity</h3>' + bars(au.brand_affinity, function (r) { return esc(r.name); }, "#5b4bd6") + "</div>");
     return out + '<div class="pp-grid">' + panels.join("") + "</div>" + (wide.length ? '<div class="pp-two">' + wide.join("") + "</div>" : "");
   }
