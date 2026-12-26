@@ -2447,7 +2447,7 @@
                         // no "Indicative range" of zero (item 291).
                         noPrices: (document.documentElement.classList.toggle("sel-noprices", !!b.public && !Object.keys(b.prices || {}).length), !!b.public && !Object.keys(b.prices || {}).length),
                         tags: b.tags || {}, verdicts: b.verdicts || {}, clientTags: b.client_tags || {}, scores: b.scores || {}, brief: b.brief || null, clientPlatforms: b.client_platforms || {},
-                        segments: b.segments || {}, groupBy: b.group_by || "", reach: b.reach || {},
+                        segments: b.segments || {}, groupBy: b.group_by || "", reach: b.reach || {}, byPlatform: b.by_platform || {}, isPublic: !!b.public,
                         analysisOpen: b.analysis_open || [],
                         // Section order HelloVoice set per grouping (Bido, 2026-11-22): {dim: [name, ...]}.
                         groupOrder: b.group_order || {},
@@ -2577,9 +2577,7 @@
           return p && p[0] ? [band(p[0], PRICE_STEPS, priceBands())] : [];
         case "er": f = factsOf(code); return f.er != null ? [band(f.er, ER_STEPS, ER_BANDS)] : [];
         case "views":
-          f = factsOf(code);
-          var v = f.v || 0;
-          if (!v && CURATED && CURATED.reach && CURATED.reach[code] && !CURATED.reach[code][2]) v = CURATED.reach[code][0];
+          var v = viewsOf(code);
           return v ? [band(v, VIEW_STEPS, VIEW_BANDS)] : [];
         case "data":
           f = factsOf(code);
@@ -2619,9 +2617,7 @@
             var code = card.dataset.code, f = factsOf(code);
             if (key === "er") return f.er != null ? f.er : null;
             if (key === "price") { var p = priceOf(code, byCode[code]); return p && p[0] ? p[0] : null; }
-            var v = f.v || 0;
-            if (!v && CURATED && CURATED.reach && CURATED.reach[code] && !CURATED.reach[code][2]) v = CURATED.reach[code][0];
-            return v || null;
+            return viewsOf(code) || null;
           },
           label: function (dim, v) { return XPILL[dim] ? XPILL[dim] + ": " + v : ""; },
           values: function (dim) {
@@ -3473,15 +3469,37 @@
       if (both) return both.reduce(function (a, b) { return (b.score < a.score ? b : a); });   // ranked by the weaker
       return base;
     }
+    // Where the creator will post (Bido, 2026-12-26): Instagram, TikTok or both, picked on the card. The per-post figure
+    // follows the pick; "Both" is one post on each, added up. Nothing picked: their strongest platform, as before.
+    function platFigures(code) { return (CURATED && CURATED.byPlatform && CURATED.byPlatform[code]) || {}; }
+    function perPost(code) {
+      if (!CURATED) return null;
+      var src = CURATED.metric === "engagement" ? CURATED.engagement : CURATED.reach, P = platFigures(code), pick = pickOf(code);
+      var list = Object.keys(P).sort();
+      if (pick && P[pick]) return P[pick];
+      if (pick === "Both" && list.length) return list.reduce(function (t, p) { return [t[0] + P[p][0], t[1] + P[p][1], t[2] || P[p][2]]; }, [0, 0, false]);
+      return (src && src[code]) || null;
+    }
+    // views only, and only counted ones: what the views sort and filter read
+    function viewsOf(code) {
+      var P = platFigures(code), pick = pickOf(code), v = factsOf(code).v || 0;
+      if (CURATED && CURATED.metric !== "engagement" && pick && (P[pick] || (pick === "Both" && Object.keys(P).length))) { var r = perPost(code); return r && !r[2] ? r[0] : 0; }
+      if (!v && CURATED && CURATED.reach && CURATED.reach[code] && !CURATED.reach[code][2]) v = CURATED.reach[code][0];
+      return v;
+    }
     function savePlatform(code, pl) {
+      var before = CURATED && (CURATED.clientPlatforms || {})[code];
       if (CURATED && CURATED.token) {
         CURATED.clientPlatforms = CURATED.clientPlatforms || {};
         CURATED.clientPlatforms[code] = pl;
         fetch(CFG.api + "/api/selection/platform", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ token: CURATED.token, code: code, platform: pl }) })
           .then(function (r) { return r.ok ? r.json() : null; })
-          .then(function (b) { if (b && b.ok) CURATED.clientPlatforms = b.client_platforms || CURATED.clientPlatforms; })
-          .catch(function () { /* stays on screen */ });
+          .then(function (b) {
+            if (b && b.ok) { CURATED.clientPlatforms = b.client_platforms || CURATED.clientPlatforms; return; }
+            CURATED.clientPlatforms[code] = before || ""; render();      // not saved: show what is really stored
+          })
+          .catch(function () { CURATED.clientPlatforms[code] = before || ""; render(); });
       } else {
         LOCAL_PLAT[code] = pl;
         try { localStorage.setItem(PLAT_KEY, JSON.stringify(LOCAL_PLAT)); } catch (e) { /* private mode */ }
@@ -3580,17 +3598,20 @@
     function renderPlat(card) {
       var base = rawScore(card.dataset.code), body = card.querySelector(".cat-card__body");
       var box = card.querySelector(".cat-plat");
-      var have = base && base.platforms ? Object.keys(base.platforms).sort() : [];
+      var P = platFigures(card.dataset.code), pub = Object.keys(P).length > 1;
+      var have = pub ? Object.keys(P).sort() : base && base.platforms ? Object.keys(base.platforms).sort() : [];
       if (!body || have.length < 2) { if (box) box.remove(); return; }
-      var shown = pickOf(card.dataset.code) || scoreOf(card.dataset.code).platform;
+      var shown = pickOf(card.dataset.code) || (pub ? "" : scoreOf(card.dataset.code).platform);
       if (!box) {
         box = document.createElement("div");
-        box.className = "cat-plat"; box.setAttribute("data-noselect", ""); box.setAttribute("role", "group");
-        box.setAttribute("aria-label", "Platform this creator is scored on");
+        box.setAttribute("data-noselect", ""); box.setAttribute("role", "group");
         body.insertBefore(box, body.firstChild);
       }
-      setIH(box, '<span class="cat-plat__label">Score on</span>' + have.concat(["Both"]).map(function (pl) {
-        return '<button type="button" data-plat="' + esc(pl) + '" aria-pressed="' + (pl === shown) + '"' + (mayEdit() ? "" : ' disabled title="Only the selection’s owner can change this"') + ">" + esc(pl) + "</button>";
+      box.className = "cat-plat" + (pub ? " cat-plat--pub" : "");
+      box.setAttribute("aria-label", pub ? "Where this creator will post" : "Platform this creator is scored on");
+      var may = mayEdit() && !CURATED.isPublic;
+      setIH(box, '<span class="cat-plat__label">' + (pub ? "Post on" : "Score on") + "</span>" + have.concat(["Both"]).map(function (pl) {
+        return '<button type="button" data-plat="' + esc(pl) + '" aria-pressed="' + (pl === shown) + '"' + (may ? "" : ' disabled title="Only the selection’s owner can change this"') + ">" + esc(pl) + "</button>";
       }).join(""));
     }
     window.addEventListener("scroll", hideTip, { passive: true });
@@ -3895,13 +3916,16 @@
     function renderPerPost(card) {
       var meta = card.querySelector(".cat-card__meta");
       if (!meta || !CURATED) return;
-      var eng = CURATED.metric === "engagement", src = eng ? CURATED.engagement : CURATED.reach;
-      var r = src ? src[card.dataset.code] : null, li = meta.querySelector(".sel-vpp");
+      var eng = CURATED.metric === "engagement", code = card.dataset.code, P = platFigures(code), pick = pickOf(code);
+      var r = perPost(code), li = meta.querySelector(".sel-vpp");
       if (!r) { if (li) li.remove(); return; }
       if (!li) { li = document.createElement("li"); li.className = "sel-vpp"; meta.appendChild(li); }
       var unit = eng ? "engagements (likes + comments)" : "views";
       li.title = r[2] ? "Estimated from followers: no " + unit + " numbers yet" : "Typical " + unit + " per post; best recent post " + compact(r[1]);
-      setIH(li, "<span>" + (eng ? "Eng. / post" : "Views / post") + "</span><strong><b>" + (r[2] ? "~" : "") + compact(r[0]) + "</b></strong>");
+      var both = pick === "Both" && Object.keys(P).length > 1;
+      li.classList.toggle("sel-vpp--both", both);
+      setIH(li, "<span>" + (eng ? "Eng. / post" : "Views / post") + (P[pick] && Object.keys(P).length > 1 ? " · " + esc(pick) : both ? " · Both" : "") + "</span><strong><b>" + (r[2] ? "~" : "") + compact(r[0]) + "</b></strong>" +
+        (both ? '<small class="sel-vpp__split">' + Object.keys(P).sort().map(function (p) { return esc(p) + " " + (P[p][2] ? "~" : "") + compact(P[p][0]); }).join(" + ") + "</small>" : ""));
     }
     function renderStatus(card) {
       renderPerPost(card);
@@ -4913,7 +4937,8 @@
       if (pb) {
         e.preventDefault(); e.stopPropagation();
         if (!mayEdit()) return;
-        savePlatform(pb.closest(".cat-card").dataset.code, pb.getAttribute("data-plat"));
+        // pressing the chosen platform again clears the choice
+        savePlatform(pb.closest(".cat-card").dataset.code, pb.getAttribute("aria-pressed") === "true" && pb.closest(".cat-plat--pub") ? "" : pb.getAttribute("data-plat"));
         return;
       }
       var card = e.target.closest && e.target.closest(".cat-card");
@@ -5159,12 +5184,12 @@
       if (src) {
         var rLo = 0, rHi = 0, rEst = 0, rN = 0;
         selected.forEach(function (code) {
-          var r = src[code], st = CURATED.status && CURATED.status[code];
+          var r = perPost(code), st = CURATED.status && CURATED.status[code];
           if (!r || (st && (st.s === "rejected" || st.s === "unavailable"))) return;
           rLo += r[0]; rHi += r[1]; rN++; if (r[2]) rEst++;
         });
         if (rN) rows.push([engM ? "Projected engagement" : "Projected reach", '<span class="cat-reach">' + compact(rLo) + "</span>" +
-          '<small class="cat-reach__note">' + (engM ? "likes + comments" : "views") + " total · one post each · up to " + compact(rHi) + " best case</small>" +
+          '<small class="cat-reach__note">' + (engM ? "likes + comments" : "views") + " total · one post on each chosen platform · up to " + compact(rHi) + " best case</small>" +
           '<small class="cat-reach__note">Avg ' + compact(Math.round(rLo / rN)) + " per creator · " + rN + " creators" + (rEst ? " · " + rEst + " estimated" : "") + "</small>"]);
       }
       // Decisions so far (item 305): approved / rejected / still to decide, as a figure and a bar.

@@ -6926,6 +6926,41 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
                 out[c] = best
         return out
 
+    PUBLISH_ON = ("Instagram", "TikTok")
+
+    @staticmethod
+    def account_followers(row):
+        """{platform: followers} from a creator's own accounts (the largest one when a platform has two)."""
+        out = {}
+        try:
+            for p in json.loads((row["profiles"] if row is not None and "profiles" in row.keys() else None) or "[]"):
+                plat = analysis.canon_platform(str(p.get("platform") or "")) or ""
+                if plat:
+                    out[plat] = max(out.get(plat, 0), int(p.get("followers") or 0))
+        except (ValueError, TypeError, AttributeError):
+            pass
+        return out
+
+    @classmethod
+    def selection_by_platform(cls, codes, by, metric):
+        """The same per-post figures as selection_reach / selection_engagement, for Instagram and TikTok apart, so a
+        card can say where the creator will post (Bido, 2026-12-26). An account with no numbers is estimated from its
+        own followers. {code: {platform: [low, high, estimated]}}; a platform the creator is not on is left out."""
+        work = cls.selection_engagement if metric == "engagement" else cls.selection_reach
+        lo, hi = (0.01, 0.03) if metric == "engagement" else (0.05, 0.15)
+        out = {}
+        accounts = {c: cls.account_followers(by.get(c)) for c in codes}
+        for plat in cls.PUBLISH_ON:
+            real = work(codes, by, plat)
+            for c in codes:
+                r = real.get(c)
+                if r and not r[2]:
+                    out.setdefault(c, {})[plat] = r
+                elif accounts[c].get(plat):
+                    f = accounts[c][plat]
+                    out.setdefault(c, {})[plat] = [int(f * lo), int(f * hi), True]
+        return out
+
     def api_selection(self, token, name=None, codes=None):
         """A priced selection, for the client's page — by its token, or by the
         name and creators of a link the client already holds. Behind the same
@@ -7060,6 +7095,10 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
             out["engagement"] = self.selection_engagement(codes, by, platform) if out["metric"] == "engagement" else {}
         except Exception:
             out["engagement"] = {}
+        try:                                    # quoted for one platform: nothing to choose
+            out["by_platform"] = {} if platform else self.selection_by_platform(codes, by, out["metric"])
+        except Exception:
+            out["by_platform"] = {}
         reader = None if public else self.selection_viewer(sel["token"])
         # Analysis gating: a score keeps its number, but the evidence that quotes locked
         # figures (audience shares, fake followers) waits until that creator is unlocked.
@@ -7572,7 +7611,8 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
             return self.send_json(404, {"ok": False}, self.cors())
         raw = str(b.get("platform") or "").strip()
         plat = "Both" if raw == "Both" else (analysis.canon_platform(raw) or "")
-        if plat and plat != "Both" and plat not in db.analyses(code):
+        if plat and plat != "Both" and plat not in db.analyses(code) and not (
+                plat in self.PUBLISH_ON and plat in self.account_followers(db.creator(code))):
             return self.send_json(400, {"ok": False, "reason": "no analysis on that platform"}, self.cors())
         return self.send_json(200, {"ok": True, "client_platforms": db.set_client_platform(sel["id"], code, plat)}, self.cors())
 

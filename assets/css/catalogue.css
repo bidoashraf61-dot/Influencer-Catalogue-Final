@@ -2829,3 +2829,9 @@ body[data-page="selection"].hca-nav-on:has(#cat-tray) .cat-footer { padding-bott
 .cat-tag--mine button:hover, .cat-tag--mine button:focus-visible { opacity: 1; }
 .cat-tag--mine button:focus-visible { outline: 2px solid var(--tg-fg); outline-offset: -2px; }
 .cat-tag--add { padding: 5px 12px; }
+
+/* where a creator will post, and the views that follow (Bido 2026-12-26) */
+.cat-card__meta .sel-vpp--both { flex-wrap: wrap; }
+.sel-vpp__split { flex-basis: 100%; font-size: 13px; line-height: 1.4; color: rgba(18,18,18,.7); text-align: right; }
+.cat-plat button:disabled { cursor: default; }
+.cat-plat--pub .cat-plat__label { flex-basis: 100%; }

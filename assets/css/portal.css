@@ -1581,7 +1581,7 @@ body.hv-editor-open .hv-editbar { display: none; }
 .sel-obj__sw[aria-checked="true"] .sel-obj__swst { color: #0e6b39; background: #e3f6ea; }
 
 /* Scores switched Off: the team's page hides them as the client's does (owner, 2026-10-15). */
-body.sel-scores-off .cat-card .cat-score, body.sel-scores-off .cat-card .cat-plat, body.sel-scores-off .cat-card .cat-verdict { display: none !important; }
+body.sel-scores-off .cat-card .cat-score, body.sel-scores-off .cat-card .cat-plat:not(.cat-plat--pub), body.sel-scores-off .cat-card .cat-verdict { display: none !important; }
 
 /* Share this selection (owner, 2026-10-16): one quiet linen line, opens inline. */
 .sel-share { background: var(--linen); color: var(--ink); border-top: 1px solid rgba(0,0,0,.08); }
