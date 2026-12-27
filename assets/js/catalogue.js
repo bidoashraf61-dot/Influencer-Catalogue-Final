@@ -5648,7 +5648,18 @@
       frame.src = "about:blank";
       if (lastFocus) lastFocus.focus();
     }
+    // On HelloVoice's own selection page the profile is told which selection it was opened from (&sel=), so the team
+    // reads the same audience numbers as that selection's client link (Bido 2026-12-27).
+    function tellSel(e) {
+      var a = e.target.closest && e.target.closest("a[data-analysis]");
+      var m = /[#&]s=([A-Za-z0-9_-]+)/.exec(location.hash || "");
+      if (!a || !m || !/\/selection\/(index\.html)?$/.test(location.pathname) || (window.HVReport && window.HVReport.shared)) return;
+      var h = a.getAttribute("href") || "";
+      if (h.indexOf("creator/#") >= 0 && !/[#&](sel|r)=/.test(h)) a.setAttribute("href", h + "&sel=" + m[1]);
+    }
+    document.addEventListener("mousedown", tellSel, true);
     document.addEventListener("click", function (e) {
+      tellSel(e);
       var a = e.target.closest && e.target.closest("a[data-analysis]");
       if (!a || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
       e.preventDefault(); e.stopPropagation();
