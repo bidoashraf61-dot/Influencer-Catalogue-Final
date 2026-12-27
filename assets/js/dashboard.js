@@ -1616,6 +1616,14 @@
     Object.keys(out).forEach(function (k) { var x = out[k]; x.range = [+(x.lo / x.n).toFixed(2), +(x.hi / x.n).toFixed(2)]; x.now = x.v / x.n; });
     return out;
   }
+  // how the engagement rate on the gauges is worked out, said in the "i" (Bido 2026-12-27)
+  function erHow(all, keys) {
+    var by = {}; keys.forEach(function (k) { (by[all[k].basis] = by[all[k].basis] || []).push(k); });
+    var on = Object.keys(by);
+    return "How engagement rate is calculated: " + (on.length ? on : ["views"]).map(function (b) {
+      return (on.length > 1 ? by[b].join(" and ") + ": " : "") + "(likes + comments + shares + saves) \u00f7 " + (b === "views" ? "views" : "followers") + " \u00d7 100";
+    }).join("; ") + ".";
+  }
   function erUnit(basis) { return basis === "views" ? "% of views" : "% of followers"; }
   function plainBench() {
     var bm = R.benchmarks; if (!bm || !bm.er) return "";
@@ -1712,7 +1720,7 @@
         + '</div><div class="db-legend2"><span><i class="sw band"></i>Normal range for creators this size</span><span><i class="dot"></i>This campaign now</span></div>' : "";
       var cb = creatorBench();
       if (!gauges && !cb) out += plainBench();
-      if (gauges || cb) out += sec("bench", "Benchmarks for these creators", "What creators of these sizes typically get on these platforms. The shaded range is normal, the dot is where this campaign is now. The low end of a range is what we commit to, the high end is what we aim for.", gauges + cb);
+      if (gauges || cb) out += sec("bench", "Benchmarks for these creators", erHow(erR, erK) + " What creators of these sizes typically get on these platforms. The shaded range is normal, the dot is where this campaign is now. The low end of a range is what we commit to, the high end is what we aim for.", gauges + cb);
       return out + platformSplit() + stillToCome() + dataNotes();
     },
     trend: function () {

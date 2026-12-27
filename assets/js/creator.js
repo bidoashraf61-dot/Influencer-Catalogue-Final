@@ -261,7 +261,7 @@
     "h2|Popular hashtags & mentions": "The hashtags and accounts the creator uses most in recent posts.",
     "Followers": "Total followers on the account on the date of the report. The small % is the recent change.",
     "Avg. likes": "Average likes per post over the creator's recent posts. \u201cHidden\u201d means the creator hides like counts on Instagram.",
-    "Engagement rate": "How much people react to a post. On Instagram: likes plus comments, divided by followers. On TikTok: reactions divided by views. The line under it shows what is typical for creators of this size on this platform: in Saudi Arabia, the UAE and Egypt, compared with creators based in the same country; elsewhere, worldwide.",
+    "Engagement rate": "How much people react to a post. The line under it shows what is typical for creators of this size on this platform: in Saudi Arabia, the UAE and Egypt, compared with creators based in the same country; elsewhere, worldwide.",
     "Fake followers": "Share of followers flagged as bots, inactive or suspicious accounts. The rest are real people.",
     "Fake likers": "Share of the people liking posts that are flagged as bots or suspicious accounts.",
     "Audience reachability": "How many accounts the followers themselves follow. People who follow fewer than 1,000 accounts are more likely to see this creator's posts in their feed.",
@@ -334,6 +334,17 @@
         + [3, 2, 1].map(function (n) { return '<span class="pp-trust-key__i"><i class="pp-trust pp-trust--' + n + '" aria-hidden="true"><b></b><b></b><b></b></i>' + TRUST_WORD[n] + "</span>"; }).join("") + "</p>");
     }
   }
+  /* The calculation leads the "i" of an engagement rate, for the platform on screen (Bido 2026-12-27). */
+  var CALC = {
+    followers: ["(likes + comments) \u00f7 followers \u00d7\u00a0100", "Likes and comments on a typical recent post, as a share of this creator's followers."],
+    views: ["(likes + comments + shares) \u00f7 views \u00d7\u00a0100", "Reactions on the creator's recent videos, as a share of the views on those same videos."]
+  };
+  function calcOf(text) {
+    if (text !== "Engagement rate") return null;
+    var a = D && D.analysis, p = String((a && a.platform) || PLAT || "").toLowerCase();
+    if (p === "tiktok" || (a && a.er_basis === "views")) return CALC.views;
+    return p === "instagram" ? CALC.followers : null;
+  }
   function addTips(root) {
     addTrust(root);
     [].forEach.call((root || document).querySelectorAll(".pp-h2, .pp-h3, .pp-key dt, .pp-tiles > div > span, .pp-row > span, .pp-er__label"), function (el) {
@@ -341,14 +352,28 @@
       var text = el.textContent.trim(), pane = el.closest(".pp-pane"), ctx = pane ? pane.getAttribute("data-tab") : "";
       var tip = TIPS[ctx + "|" + text] || (el.classList.contains("pp-h2") ? TIPS["h2|" + text] : null) || TIPS[text];
       if (!tip) return;
+      var how = calcOf(text);
+      if (how) {
+        el.insertAdjacentHTML("beforeend", ' <i class="pp-tip pp-tip--calc" tabindex="0" role="note" aria-label="' + esc("How it is calculated: " + how[0] + ". " + how[1] + " " + tip) + '">i<span class="pp-tip__box" aria-hidden="true"><small>How it is calculated</small><b>' + esc(how[0]) + "</b><span>" + esc(how[1]) + "</span><span>" + esc(tip) + "</span></span></i>");
+        return;
+      }
       el.insertAdjacentHTML("beforeend", ' <i class="pp-tip" tabindex="0" role="note" aria-label="' + esc(tip) + '" data-tip="' + esc(tip) + '">i</i>');
     });
   }
   // A tip near the right edge opens leftwards, so it never runs off the screen.
   function placeTip(e) {
     var t = e.target.closest && e.target.closest(".pp-tip"); if (!t) return;
+    if (t.classList.contains("pp-tip--calc")) return placeCalc(t);
     t.classList.toggle("pp-tip--end", t.getBoundingClientRect().left > window.innerWidth - 280);
   }
+  // The calculation box stands on the screen itself, so no card cuts it off: kept 12px inside, above the mark when there is no room below.
+  function placeCalc(t) {
+    var b = t.querySelector(".pp-tip__box"), r = t.getBoundingClientRect(), w = b.offsetWidth, h = b.offsetHeight, vw = document.documentElement.clientWidth;
+    if (!w) return;
+    b.style.left = Math.max(12, Math.min(r.left, vw - w - 12)) + "px";
+    b.style.top = (r.bottom + 8 + h > window.innerHeight - 12 && r.top - h - 8 >= 12 ? r.top - h - 8 : r.bottom + 8) + "px";
+  }
+  window.addEventListener("scroll", function () { [].forEach.call(document.querySelectorAll(".pp-tip--calc:hover, .pp-tip--calc:focus"), placeCalc); }, { passive: true, capture: true });
   document.addEventListener("mouseover", placeTip);
   document.addEventListener("focusin", placeTip);
 
