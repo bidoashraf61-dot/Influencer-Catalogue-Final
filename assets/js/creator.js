@@ -125,6 +125,20 @@
 
   // Item 39: "#c=CODE&sample=1" shows the anonymised sample full analysis in this same page.
   function sampleOn() { return /(?:^|[#&])sample=1\b/.test(location.hash || ""); }
+  // Opened by the team from a selection (&sel=): the numbers that selection's open client link shows. Only people who may
+  // make client links can read them; anyone else, and a selection without an open link, gets the usual numbers (Bido 2026-12-27).
+  function selLink() {
+    var m = /[#&]sel=([A-Za-z0-9_-]+)/.exec(location.hash || "");
+    if (!m || (window.HVReport && window.HVReport.shared)) return Promise.resolve("");
+    return fetch(API + "/api/report/shares?kind=selection&ref=" + encodeURIComponent(m[1]), { credentials: "include", cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (b) {
+        var l = ((b && b.links) || []).filter(function (x) { return x.state === "open"; })[0];
+        var t = l && /\/r\/([A-Za-z0-9_-]{16,40})/.exec(l.url || "");
+        return t ? t[1] : "";
+      })
+      .catch(function () { return ""; });
+  }
   function load() {
     var c = code();
     if (sampleOn()) {
@@ -139,7 +153,9 @@
       return;
     }
     if (!c) { unlocked(); $("pp-empty").textContent = "No creator chosen. Open one from the catalogue."; $("pp-empty").hidden = false; return; }
-    fetch(API + "/api/creator?c=" + encodeURIComponent(c), { credentials: "include", cache: "no-store" })
+    selLink().then(function (tok) {
+      return fetch(API + "/api/creator?c=" + encodeURIComponent(c) + (tok ? "&r=" + encodeURIComponent(tok) : ""), { credentials: "include", cache: "no-store" });
+    })
       .then(function (r) {
         if (r.status === 401) { lock(); return null; }
         if (!r.ok) { unlocked(); $("pp-empty").textContent = r.status === 404 ? "That creator is not in the catalogue." : "Could not load this creator. Please try again."; $("pp-empty").hidden = false; return null; }
