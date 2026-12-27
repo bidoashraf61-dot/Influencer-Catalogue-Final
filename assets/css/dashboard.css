@@ -2153,3 +2153,9 @@ details.db-vt > .db-wall { padding: 12px; }
   .db-head__actions > .rs-share:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .db-head__actions > .rs-share { min-height: 44px; font-size: 17px; }
 }
+/* the benchmark table fits a phone whole: its words wrap, no sideways scroll */
+@media (max-width: 640px) {
+  .db-panel .db-table--bench { display: table; }
+  .db-panel .db-table--bench th, .db-panel .db-table--bench td { white-space: normal; padding: 10px 4px; letter-spacing: 0; }
+  .db-panel .db-table--bench th:nth-child(2), .db-panel .db-table--bench td:nth-child(2) { text-align: right; }
+}

@@ -1602,8 +1602,24 @@
   // With no publishing plan there are no gauges: the workspace's ranges for each creator size, beside what this
   // campaign's creators got, with no grade (owner, 2026-10-29: a campaign that is not scored still shows its benchmarks).
   var BAND_ORDER = ["nano", "micro", "mid", "macro", "mega"];
+  // The engagement ranges for the creators in view, by platform: each creator is compared with creators of the same
+  // country, platform and size, as on their own page (Bido 2026-12-27). Weighted by posts, like the server's er_by_platform.
+  function erRanges() {
+    var out = {};
+    (R.creators || []).forEach(function (c) {
+      if (F.creators.length && F.creators.indexOf(c.code) < 0) return;
+      (c.er_judged || []).forEach(function (j) {
+        var x = out[j.platform] = out[j.platform] || { basis: j.basis, n: 0, lo: 0, hi: 0, v: 0 };
+        x.n += j.posts; x.lo += j.pair[1] * j.posts; x.hi += j.pair[0] * j.posts; x.v += j.value * j.posts;
+      });
+    });
+    Object.keys(out).forEach(function (k) { var x = out[k]; x.range = [+(x.lo / x.n).toFixed(2), +(x.hi / x.n).toFixed(2)]; x.now = x.v / x.n; });
+    return out;
+  }
+  function erUnit(basis) { return basis === "views" ? "% of views" : "% of followers"; }
   function plainBench() {
     var bm = R.benchmarks; if (!bm || !bm.er) return "";
+    var own = bm.er_ranges || {}, ownK = Object.keys(own);
     var by = {}, vr = [];
     R.creators.forEach(function (c) {
       if (!(c.delivered || c.posts) || !c.band || !bm.er[c.band]) return;
@@ -1616,16 +1632,21 @@
       var x = by[b];
       return "<tr><td>" + esc((bm.bands || {})[b] || b) + "</td><td>" + x.n + "</td><td>" + rng(bm.er[b]) + "</td><td><b>" + (x.k ? pct(x.s / x.k) : "—") + "</b></td></tr>";
     });
+    if (ownK.length) rows = ownK.map(function (k) {
+      return '<tr><td colspan="4"><small>' + esc(k) + ": engagement, " + erUnit(own[k].basis) + "</small></td></tr>" + own[k].rows.map(function (x) {
+        return "<tr><td>" + esc(x.who.replace(" " + k + " creators", "") + ", " + x.size) + "</td><td>" + x.creators + "</td><td>" + x.range[0] + "–" + x.range[1] + "%</td><td><b>" + pct(x.now) + "</b></td></tr>";
+      }).join("");
+    });
     if (!rows.length) return "";
     // The median video: one post that went far beyond its creator's following would pull an average past 100%.
     vr.sort(function (a, b) { return a - b; });
     var t = R.total || {}, vrNow = vr.length ? (vr.length % 2 ? vr[(vr.length - 1) / 2] : (vr[vr.length / 2 - 1] + vr[vr.length / 2]) / 2) : null;
     var more = [];
-    if (bm.video_er) more.push("<tr><td>Engagement per view (videos)</td><td></td><td>" + rng(bm.video_er) + "</td><td><b>" + pct(t.video_er) + "</b></td></tr>");
+    if (bm.video_er && !ownK.length) more.push("<tr><td>Engagement per view (videos)</td><td></td><td>" + rng(bm.video_er) + "</td><td><b>" + pct(t.video_er) + "</b></td></tr>");
     if (bm.view_rate) more.push("<tr><td>Views per video, as % of followers (median)</td><td></td><td>" + rng(bm.view_rate) + "</td><td><b>" + pct(vrNow, 1) + "</b></td></tr>");
-    return sec("bench", "Benchmarks for these creators", "What creators of each size typically get, beside what this campaign's creators got. Shown for reference, not graded.",
-      '<table class="db-table"><thead><tr><th>Creator size</th><th>Creators</th><th>Typical range</th><th>This campaign</th></tr></thead><tbody>'
-      + '<tr><td colspan="4"><small>Engagement rate, % of followers</small></td></tr>' + rows.join("")
+    return sec("bench", "Benchmarks for these creators", (ownK.length ? "What creators of the same country, platform and size typically get" : "What creators of each size typically get") + ", beside what this campaign's creators got. Shown for reference, not graded.",
+      '<table class="db-table db-table--bench"><thead><tr><th>' + (ownK.length ? "Compared with" : "Creator size") + '</th><th>Creators</th><th>Typical range</th><th>This campaign</th></tr></thead><tbody>'
+      + (ownK.length ? "" : '<tr><td colspan="4"><small>Engagement rate, % of followers</small></td></tr>') + rows.join("")
       + (more.length ? '<tr><td colspan="4"><small>Videos</small></td></tr>' + more.join("") : "") + "</tbody></table>");
   }
   function dataNotes() {
@@ -1680,11 +1701,15 @@
       var erNow = sc.mode === "plat" ? sc.bp.now.er : t.video_er != null ? t.video_er : t.er;
       function gr(v, b) { return v == null ? null : v >= b[1] ? "good" : v >= b[0] ? "moderate" : "low"; }
       var links = (R.objective || {}).links;
+      var erR = erRanges(), erK = Object.keys(erR).filter(function (k) { return sc.mode !== "plat" || k === sc.pl; });
       var gauges = pb.view_rate ? '<div class="db-gauges">'
         + gauge("Views per video", "% of followers", pb.view_rate, vrNow, gr(vrNow, pb.view_rate))
-        + gauge("Engagement rate", "% of views", pb.eng_rate, erNow, erGoal() ? goalGrade(erNow) : gr(erNow, pb.eng_rate))
+        + (erK.length ? erK.map(function (k) {
+            var x = erR[k];
+            return gauge("Engagement rate" + (erK.length > 1 ? ", " + esc(k) : ""), erUnit(x.basis), x.range, x.now, erGoal() ? goalGrade(erNow) : gr(x.now, x.range));
+          }).join("") : gauge("Engagement rate", "% of views", pb.eng_rate, erNow, erGoal() ? goalGrade(erNow) : gr(erNow, pb.eng_rate)))
         + (links && pb.ctr && sc.mode !== "plat" ? gauge("Click-through", "% of views", pb.ctr, t.ctr, gr(t.ctr, pb.ctr)) : "")
-        + '</div><div class="db-legend2"><span><i class="sw band"></i>Normal range for creators this size</span><span><i class="dot"></i>This campaign now</span></div>' : "";
+        + '</div><div class="db-legend2"><span><i class="sw band"></i>Normal range for creators this size' + (erK.length ? " and country" : "") + '</span><span><i class="dot"></i>This campaign now</span></div>' : "";
       var cb = creatorBench();
       if (!gauges && !cb) out += plainBench();
       if (gauges || cb) out += sec("bench", "Benchmarks for these creators", "What creators of these sizes typically get on these platforms. The shaded range is normal, the dot is where this campaign is now. The low end of a range is what we commit to, the high end is what we aim for.", gauges + cb);
@@ -1829,9 +1854,10 @@
     plat: function () {
       // One ledger row per platform, biggest first: its views and share of all views lead, a bar against the biggest
       // platform, then reach, engagement and engagement rate against what is typical there (same rule as the gauges).
-      var by = {}, tot = 0;
+      var by = {}, tot = 0, erR = erRanges();
       posts().forEach(function (p) {
-        var x = by[p.platform] = by[p.platform] || { k: p.platform, posts: 0, views: 0, reach: 0, eng: 0, shown: 0 };
+        var x = by[p.platform] = by[p.platform] || { k: p.platform, posts: 0, views: 0, reach: 0, eng: 0, shown: 0, fers: [] };
+        if (p.er != null) x.fers.push(p.er);
         x.posts++; x.reach += p.reach || 0; x.eng += p.engagement || 0;
         if (!p.views_hidden) { x.views += p.views || 0; x.shown++; }
       });
@@ -1851,8 +1877,10 @@
       var small = rows.filter(function (x) { var s = share(x); return s && s < 22; });
       if (small.length) strip += '<p class="db-pl__key">' + small.map(function (x) { return '<span style="--c:' + (PCOL[x.k] || COL[0]) + '"><i></i>' + esc(x.k) + " <b>" + share(x) + "%</b></span>"; }).join("") + "</p>";
       var list = rows.map(function (x) {
-        var s = share(x), er = x.shown && x.views ? x.eng / x.views * 100 : null, b = band(x.k);
-        var grade = er == null ? null : erGoal() ? goalGrade(er) : !b ? null : er >= b[1] ? "good" : er >= b[0] ? "moderate" : "low";
+        var s = share(x), er = x.shown && x.views ? x.eng / x.views * 100 : null, b = (erR[x.k] || {}).range || band(x.k);
+        // Instagram is compared on engagement per follower, the rate its range is made of; the line under it says so
+        var fol = (erR[x.k] || {}).basis === "followers" && x.fers.length ? x.fers.reduce(function (a, v) { return a + v; }, 0) / x.fers.length : null, cmp = fol != null ? fol : er;
+        var grade = cmp == null ? null : erGoal() ? (er == null ? null : goalGrade(er)) : !b ? null : cmp >= b[1] ? "good" : cmp >= b[0] ? "moderate" : "low";
         var c = PCOL[x.k] || COL[0];
         return '<article class="db-pl" style="--c:' + c + '">'
           + '<header class="db-pl__h"><span class="db-pl__ic" aria-hidden="true">' + (ICONS[x.k] || "") + '</span><span class="db-pl__nm"><b>' + esc(x.k) + "</b><small>" + x.posts + (x.posts === 1 ? " post" : " posts") + "</small></span>"
@@ -1862,10 +1890,10 @@
           + (showReach ? "<div><dt>Reach</dt><dd>" + (x.reach ? num(x.reach) : "—") + "</dd></div>" : "")
           + "<div><dt>Engagement</dt><dd>" + num(x.eng) + "</dd></div>"
           + "<div><dt>Eng. rate</dt><dd>" + pct(er) + (grade ? " " + sig(grade, "Typical on " + x.k + ": " + b[0] + "% – " + b[1] + "%") : "") + "</dd>"
-          + (b ? "<small>Typical " + b[0] + "% – " + b[1] + "%</small>" : "") + "</div></dl></article>";
+          + (b ? "<small>" + (fol != null ? pct(fol) + " of followers, typical " : "Typical ") + b[0] + "% – " + b[1] + "%</small>" : "") + "</div></dl></article>";
       }).join("");
       return (rows.length > 1 ? strip : "") + '<div class="db-pls">' + list + "</div>"
-        + '<p class="db-note">Views count videos; reach counts photo posts and stories, so the two are never added together. Engagement rate is engagement ÷ views.</p>';
+        + '<p class="db-note">Views count videos; reach counts photo posts and stories, so the two are never added together. Engagement rate is engagement ÷ views' + (Object.keys(erR).some(function (k) { return erR[k].basis === "followers"; }) ? "; Instagram is compared on engagement ÷ followers" : "") + '.</p>';
     },
     clicks: function () {
       if (R.sales && R.sales.totals) return salesPanel();

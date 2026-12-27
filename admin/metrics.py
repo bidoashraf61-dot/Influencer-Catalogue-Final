@@ -31,6 +31,7 @@ settings, not constants, so they can be tuned without a deploy.
 import json
 
 import db
+import er_ranges
 import plans
 
 DEFAULT_FACTORS = {"reach_per_engagement": 10.0, "story_view_rate": 0.05,
@@ -263,8 +264,13 @@ def _piece_dates(posts):
     return sorted(first.values())
 
 
-def post_health(n, followers, bm):
-    """The one signal a post card shows, with the benchmark it was judged by."""
+def post_health(n, followers, bm, judged=None):
+    """The one signal a post card shows, with the benchmark it was judged by. `judged` is er_ranges.judge(): the range
+    for the creator's platform, size and country, as on their creator page. Without one the older guide is used."""
+    if judged and not n["story"]:
+        return {"metric": "Engagement per view" if judged["basis"] == "views" else "Engagement per follower",
+                "value": judged["value"], "grade": judged["grade"], "benchmark": judged["pair"],
+                "who": judged["who"], "size": judged["size"], "basis": judged["basis"]}
     if n["story"]:
         pair = bm["story_rate"]
         return {"metric": "Story reach rate", "value": n["story_rate"], "grade": grade(n["story_rate"], pair),
@@ -318,7 +324,37 @@ def goal_grading(targets, total, creators, posts, progress=None):
         h["benchmark"] = pair
         h["band"] = None
         h["goal"] = goal
+        # the goal is a rate per view on a video, so the card shows that rate beside it
+        h.pop("who", None); h.pop("size", None)
+        if p.get("video"):
+            h["metric"], h["value"] = "Video ER", p.get("video_er")
+            h["grade"] = goal_grade(h["value"], goal)
     return goal
+
+
+def er_by_platform(creators):
+    """{platform: {"range": [low, strong], "now", "basis", "grade", "rows"}} for the platforms with ranges: the campaign's
+    rate beside the range its creators there are compared with, each creator weighing as many posts as they have. `rows`
+    are the separate ranges, one per country and size."""
+    acc = {}
+    for c in creators:
+        for j in c.get("er_judged") or []:
+            acc.setdefault(j["platform"], []).append(j)
+    out = {}
+    for pl, js in acc.items():
+        n = float(sum(j["posts"] for j in js))
+        def mean(get):
+            return sum(get(j) * j["posts"] for j in js) / n
+        rng, now = [round(mean(lambda j: j["pair"][i]), 2) for i in (1, 0)], mean(lambda j: j["value"])
+        rows = {}
+        for j in js:
+            x = rows.setdefault((j["who"], j["size"]), {"who": j["who"], "size": j["size"], "range": [j["pair"][1], j["pair"][0]], "v": []})
+            x["v"].append(j["value"])
+        out[pl] = {"range": rng, "now": round(now, 2), "basis": js[0]["basis"],
+                   "grade": "good" if now >= rng[1] else "moderate" if now >= rng[0] else "low",
+                   "rows": [{"who": x["who"], "size": x["size"], "range": x["range"], "creators": len(x["v"]), "now": round(_avg(x["v"]), 2)}
+                            for x in rows.values()]}
+    return out
 
 
 def history_to_now(history, total):
@@ -389,10 +425,19 @@ def report(campaign, internal=False, raw=False):
             got = (foll_by.get(c["code"]) or {}).get(c["platform"])
             if got:
                 c["followers"] = got
+    # Where each creator with posts is based: their engagement is judged on the range for their country, platform and
+    # size, the one their creator page shows (Bido 2026-12-27).
+    city_of = {m["cc_code"]: (m["city"] if "city" in m.keys() else None) for m in members}
+    on_file = er_ranges.locations([c["code"] for c in content])
+
+    def judged(code, platform, followers, er, video_er):
+        return er_ranges.judge(platform, followers, er_ranges.based_in(platform, city_of.get(code), on_file.get(code)),
+                               er, video_er, up.get(platform, 1.0))
     posts = []
     for c in content:
         n = post_numbers(c, f)
-        n["health"] = post_health(n, c.get("followers"), lifted(c["platform"]))
+        n["health"] = post_health(n, c.get("followers"), lifted(c["platform"]),
+                                  judged(c["code"], c["platform"], c.get("followers"), n["er"], n["video_er"]))
         emv = 0.0
         for action in ("impressions", "views", "likes", "comments", "shares", "saves"):
             emv += (n.get(action) or 0) * _rate(rates, c["platform"], action)
@@ -484,6 +529,16 @@ def report(campaign, internal=False, raw=False):
                "band": band_of(followers), **t}
         row["er_grade"] = grade(t["er"], bm["er"][band_of(followers)]) if t["er"] is not None else None
         row["video_er_grade"] = grade(t["video_er"], bm["video_er"])
+        # One verdict per creator: their rate on each platform against the range for it, averaged.
+        row["er_judged"] = []
+        for pl in sorted({p["platform"] for p in mine}):
+            his = [p for p in mine if p["platform"] == pl and not p["story"]]
+            j = judged(code, pl, (foll_by.get(code) or {}).get(pl) or next((p["followers"] for p in his if p.get("followers")), None),
+                       _avg(p["er"] for p in his), _avg(p["video_er"] for p in his))
+            if j:
+                row["er_judged"].append(dict(j, posts=len(his)))
+        if row["er_judged"]:
+            row["er_grade"] = row["video_er_grade"] = _avg_grade([j["grade"] for j in row["er_judged"]])
         if internal:
             row["cost"] = m["campaign_cost"]
             row["cpm"] = (m["campaign_cost"] / float(t["exposure"]) * 1000
@@ -517,7 +572,9 @@ def report(campaign, internal=False, raw=False):
     total["delivered"] = total["posts"]
     total["er_grade"] = _avg_grade([c["er_grade"] for c in creators if c["posts"]])
     total["ctr_grade"] = grade(total["ctr"], bm["ctr"])
-    total["video_er_grade"] = grade(total["video_er"], bm["video_er"])
+    ranges = er_by_platform(creators)
+    # The campaign reads as its creators do; the older guide only grades it when none of them has a range.
+    total["video_er_grade"] = total["er_grade"] if ranges else grade(total["video_er"], bm["video_er"])
     er_goal = goal_grading(targets, total, creators, posts, progress)
     verdict = overall_verdict(progress, total)
 
@@ -529,7 +586,7 @@ def report(campaign, internal=False, raw=False):
            "total": total, "creators": creators, "posts": posts,
            "history": db.content_history(cid), "clicks": clicks,
            "emv_set": bool(rates), "visibility": vis, "factors": f,
-           "benchmarks": dict(bm, er_goal=er_goal), "targets": targets, "targets_auto": targets_auto,
+           "benchmarks": dict(bm, er_goal=er_goal, er_ranges=ranges), "targets": targets, "targets_auto": targets_auto,
            "progress": progress, "verdict": verdict,
            "objective": {"key": objective, "label": objective_info(objective)[0], "kpis": objective_info(objective)[2],
                          "weights": dict(zip(("exposure", "engagement", "er", "clicks"), w)), "links": links_on},
@@ -1471,7 +1528,7 @@ def client_report(campaign, photo=None, photo_large=None):
                                  "views", "reach", "impressions", "shares", "saves", "er", "video_er",
                                  "clicks", "planned", "delivered", "pending_status", "pending_date",
                                  "profiles", "band", "er_grade",
-                                 "video_er_grade", "score", "rank", "badge", "seen", "parts", "hidden_likes")
+                                 "video_er_grade", "er_judged", "score", "rank", "badge", "seen", "parts", "hidden_likes")
                if k in c}
         row["photo"] = pics.get(c["code"])
         row["photo_large"] = photo_large(c["photo"]) if photo_large and c["photo"] else None
@@ -1506,7 +1563,7 @@ def client_report(campaign, photo=None, photo_large=None):
            "benchmarks": {"er": r["benchmarks"]["er"], "video_er": r["benchmarks"]["video_er"],
                           "view_rate": r["benchmarks"]["view_rate"], "story_rate": r["benchmarks"]["story_rate"],
                           "ctr": r["benchmarks"]["ctr"], "bands": BAND_LABEL,
-                          "er_goal": r["benchmarks"].get("er_goal")}}
+                          "er_goal": r["benchmarks"].get("er_goal"), "er_ranges": r["benchmarks"].get("er_ranges") or {}}}
     if not vis["clicks"]:
         out["progress"]["items"] = [i for i in out["progress"]["items"] if i["key"] != "clicks"]
     its = out["progress"]["items"]

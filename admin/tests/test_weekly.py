@@ -157,7 +157,7 @@ class NextTime(unittest.TestCase):
         k = campaign(u, "Summer SPF", started_days_ago=40, length=30, codes=codes, planned={c: 2 for c in codes})
         posts = {"HV-MI-001": [(60000, 3600), (52000, 3000)], "HV-MI-002": [(45000, 2500), (40000, 2300)],
                  "HV-MI-003": [(20000, 700), (18000, 650)], "HV-MI-004": [(15000, 520), (14000, 500)],
-                 "HV-MI-005": [(9000, 90), (8000, 70)]}                       # HV-MI-006 never posted
+                 "HV-MI-005": [(9000, 30), (8000, 25)]}                       # under the Saudi range; HV-MI-006 never posted
         for code, items in posts.items():
             for i, (v, l) in enumerate(items):
                 post(k, code, i, v, l, comments=5)

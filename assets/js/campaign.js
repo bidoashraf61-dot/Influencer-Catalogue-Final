@@ -1189,7 +1189,7 @@
     cells.push(["Views", num(t.views) + est("views"), goal("views"), "views"]);
     if (vis.reach && t.reach != null) cells.push(["Reach" + (t.real_share >= 0.999 || adj.indexOf("reach") >= 0 ? "" : " (est.)"), num(t.reach) + est("reach"), goal("reach"), "reach"]);
     cells.push(["Engagement", num(t.engagement) + est("engagement"), goal("engagement"), "engagement"]);
-    cells.push(["Avg eng. rate", pct(g.er ? g.er.actual : t.video_er != null ? t.video_er : t.er) + est("er"), g.er ? goal("er") : sig(t.er_grade, "Against each creator's tier benchmark"), "er"]);
+    cells.push(["Avg eng. rate", pct(g.er ? g.er.actual : t.video_er != null ? t.video_er : t.er) + est("er"), g.er ? goal("er") : sig(t.er_grade, "Against creators of the same country, platform and size"), "er"]);
     if (vis.clicks && R.clicks && R.clicks.links && R.clicks.has_destination)
       cells.push(["Link clicks", num(t.clicks) + est("clicks"), g.clicks ? goal("clicks") : sig(t.ctr_grade, "Strong from " + bmf(bm.ctr[0]) + "% click-through"), "clicks"]);
     $("mx-scoreline").innerHTML = cells.map(function (c) {
@@ -1223,7 +1223,7 @@
   function healthTitle(h) {
     if (!h || h.value == null || !h.benchmark) return "";
     return h.metric + " " + h.value.toFixed(2) + "% — strong from " + bmf(h.benchmark[0]) + "%, fair from " + bmf(h.benchmark[1]) + "%"
-      + (h.band ? " for " + (R.benchmarks.bands[h.band] || h.band) + " creators" : "");
+      + (h.who ? " for " + h.who + ", " + h.size + " followers" : h.band ? " for " + (R.benchmarks.bands[h.band] || h.band) + " creators" : "");
   }
 
   // One video the creator pushed to several platforms is one card: the numbers of every platform
@@ -1252,7 +1252,7 @@
       // One video on several platforms is judged on its platforms' mean rate, against the campaign's ER goal when it has one
       // (as the dashboard does), not on its first platform's grade (2026-10-23).
       var gl = (R.benchmarks || {}).er_goal, v = m.er;      // the mean of its platforms' rates, as the ER goal is measured
-      if (v != null) { m.health = Object.assign({}, lead.health || {}, { value: v,
+      if (v != null) { m.health = Object.assign({}, lead.health || {}, (lead.health || {}).who ? {} : { value: v,
         grade: gl ? (v >= gl ? "good" : v >= 0.7 * gl ? "moderate" : "low") : (lead.health || {}).grade }); }
       return m;
     });

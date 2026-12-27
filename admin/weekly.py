@@ -126,8 +126,9 @@ def verdict(k, r=None):
         # with an ER goal every ER verdict is against it, on the rate the goal measures (metrics.goal_grading), as on the report
         l2 = "Engagement rate %.1f%%: %s against the campaign goal of %.1f%%." % (rate, word.get(metrics.goal_grade(rate, goal), "not graded"), goal)
     elif t.get("video_er") is not None:
-        g = metrics.grade(t["video_er"], bm["video_er"])
-        l2 = "Video engagement %.1f%%: %s against the %.1f%%+ benchmark." % (t["video_er"], word.get(g, "not graded"), bm["video_er"][0])
+        g = t.get("video_er_grade")
+        l2 = "Video engagement %.1f%%: %s for these creators' platform, size and country." % (t["video_er"], word.get(g, "not graded")) \
+            if bm.get("er_ranges") else "Video engagement %.1f%%: %s against the %.1f%%+ benchmark." % (t["video_er"], word.get(g, "not graded"), bm["video_er"][0])
     elif t.get("er") is not None:
         g = t.get("er_grade")
         l2 = "Engagement rate %.1f%%: %s for these creators' size." % (t["er"], word.get(g, "not graded"))
@@ -212,6 +213,9 @@ def recommend(r):
         pair = bm["video_er"] if video else bm["er"].get(c.get("band") or "micro", bm["er"]["micro"])
         if bm.get("er_goal"):
             pair = [bm["er_goal"], 0.7 * bm["er_goal"]]
+        elif c.get("er_judged"):                 # the rate and range their verdict comes from
+            j = max(c["er_judged"], key=lambda x: x["posts"])
+            video, rate, pair = j["basis"] == "views", j["value"], j["pair"]
         why = []
         if posts and c.get("rank"):
             why.append("#%d of %d on results" % (c["rank"], n))
@@ -227,7 +231,7 @@ def recommend(r):
         elif planned and posts < planned * 0.5:
             bucket, lead = "replace", "Delivered under half of the posts booked"
         elif grade == "low" and (bottom or n < 3):
-            bucket, lead = "replace", "Engagement below the campaign goal" if bm.get("er_goal") else "Engagement below the benchmark for their size"
+            bucket, lead = "replace", "Engagement below the campaign goal" if bm.get("er_goal") else "Engagement below the usual range for their country, platform and size" if c.get("er_judged") else "Engagement below the benchmark for their size"
         elif posts and (grade == "good" or (top and grade != "low")) and not short:
             bucket, lead = "rebook", "Top results" if top else "Strong engagement"
         elif not posts:
