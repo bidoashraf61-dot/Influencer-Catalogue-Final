@@ -166,11 +166,13 @@
       // A selection link HelloVoice opened analyses on (Bido 2026-12-08): the card's Profile analysis opens
       // that creator's analysis as part of the same link.
       if (meta && meta.analysis && a.classList.contains("cat-card__analysis") && a.getAttribute("data-analysis")) {
-        ev.preventDefault(); ev.stopPropagation();
-        if (!analysisOpen(a.getAttribute("data-analysis"))) return;      // locked: only the one sample opens
-        location.href = ROOT + "creator/#c=" + encodeURIComponent(a.getAttribute("data-analysis")) + "&r=" + encodeURIComponent(tok);
+        if (!analysisOpen(a.getAttribute("data-analysis"))) { ev.preventDefault(); ev.stopPropagation(); return; }   // locked
+        // Same side panel as the portal (Bido 2026-12-27): the link's token goes on the card's address, then
+        // catalogue.js opens it in the panel; ctrl/cmd-click opens it as a page of its own.
+        a.setAttribute("href", ROOT + "creator/#c=" + encodeURIComponent(a.getAttribute("data-analysis")) + "&r=" + encodeURIComponent(tok));
         return;
       }
+      if (meta && meta.analysis && a.classList.contains("cat-pp__full")) return;   // the panel's "Open as page"
       if (u.pathname === location.pathname && u.hash && !/[#&](t|s|c)=/.test(u.hash)) return;   // a tab or an anchor on this page
       ev.preventDefault();
       ev.stopPropagation();

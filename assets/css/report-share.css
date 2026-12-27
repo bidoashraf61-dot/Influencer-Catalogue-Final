@@ -309,3 +309,8 @@ div.rs-ln__row { cursor: default; }
   .rs-date i { font-size: 12px; padding: 3px 6px; white-space: nowrap; }
   .rs-bar__meta { gap: 4px 10px; }
 }
+
+/* A client link's analysis in the selection's side panel (Bido 2026-12-27): the selection behind it already has the
+   bar, and picking creators is the portal's own tool. */
+.pp-embed .rs-bar { display: none; }
+.hv-shared .cat-pp__pick { display: none; }
