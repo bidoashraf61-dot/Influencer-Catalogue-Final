@@ -266,7 +266,7 @@ def _piece_dates(posts):
 
 def post_health(n, followers, bm, judged=None):
     """The one signal a post card shows, with the benchmark it was judged by. `judged` is er_ranges.judge(): the range
-    for the creator's platform, size and country, as on their creator page. Without one the older guide is used."""
+    for the platform and the creator's size, in the campaign's country. Without one the older guide is used."""
     if judged and not n["story"]:
         return {"metric": "Engagement per view" if judged["basis"] == "views" else "Engagement per follower",
                 "value": judged["value"], "grade": judged["grade"], "benchmark": judged["pair"],
@@ -335,7 +335,7 @@ def goal_grading(targets, total, creators, posts, progress=None):
 def er_by_platform(creators):
     """{platform: {"range": [low, strong], "now", "basis", "grade", "rows"}} for the platforms with ranges: the campaign's
     rate beside the range its creators there are compared with, each creator weighing as many posts as they have. `rows`
-    are the separate ranges, one per country and size."""
+    are the separate ranges, one per size."""
     acc = {}
     for c in creators:
         for j in c.get("er_judged") or []:
@@ -425,19 +425,17 @@ def report(campaign, internal=False, raw=False):
             got = (foll_by.get(c["code"]) or {}).get(c["platform"])
             if got:
                 c["followers"] = got
-    # Where each creator with posts is based: their engagement is judged on the range for their country, platform and
-    # size, the one their creator page shows (Bido 2026-12-27).
-    city_of = {m["cc_code"]: (m["city"] if "city" in m.keys() else None) for m in members}
-    on_file = er_ranges.locations([c["code"] for c in content])
+    # Engagement is judged on the creator page's ranges, by platform and size, in ONE country for the whole campaign: the
+    # one it runs in, not where each creator is based (Bido 2026-12-27).
+    market = er_ranges.campaign_country(target_country(campaign, several=True), [m["city"] if "city" in m.keys() else None for m in members])
 
-    def judged(code, platform, followers, er, video_er):
-        return er_ranges.judge(platform, followers, er_ranges.based_in(platform, city_of.get(code), on_file.get(code)),
-                               er, video_er, up.get(platform, 1.0))
+    def judged(platform, followers, er, video_er):
+        return er_ranges.judge(platform, followers, market, er, video_er, up.get(platform, 1.0))
     posts = []
     for c in content:
         n = post_numbers(c, f)
         n["health"] = post_health(n, c.get("followers"), lifted(c["platform"]),
-                                  judged(c["code"], c["platform"], c.get("followers"), n["er"], n["video_er"]))
+                                  judged(c["platform"], c.get("followers"), n["er"], n["video_er"]))
         emv = 0.0
         for action in ("impressions", "views", "likes", "comments", "shares", "saves"):
             emv += (n.get(action) or 0) * _rate(rates, c["platform"], action)
@@ -533,7 +531,7 @@ def report(campaign, internal=False, raw=False):
         row["er_judged"] = []
         for pl in sorted({p["platform"] for p in mine}):
             his = [p for p in mine if p["platform"] == pl and not p["story"]]
-            j = judged(code, pl, (foll_by.get(code) or {}).get(pl) or next((p["followers"] for p in his if p.get("followers")), None),
+            j = judged(pl, (foll_by.get(code) or {}).get(pl) or next((p["followers"] for p in his if p.get("followers")), None),
                        _avg(p["er"] for p in his), _avg(p["video_er"] for p in his))
             if j:
                 row["er_judged"].append(dict(j, posts=len(his)))
@@ -1419,8 +1417,9 @@ def catalogue_audience():
     return out
 
 
-def target_country(campaign):
-    """The market the campaign is for, from its selection's target (an ISO code), or None."""
+def target_country(campaign, several=False):
+    """The market the campaign is for, from its selection's target (an ISO code), or None. `several` also gives a target of
+    more than one country, as "SA|AE"."""
     try:
         sid = campaign["selection_id"] if "selection_id" in campaign.keys() else None
         sel = db.selection(sid) if sid else None
@@ -1428,6 +1427,8 @@ def target_country(campaign):
     except (ValueError, TypeError):
         return None
     cc = str(t.get("country") or "").strip().upper()
+    if several:
+        return cc or None
     return cc if len(cc) == 2 and cc.isalpha() else None
 
 

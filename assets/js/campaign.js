@@ -1189,7 +1189,7 @@
     cells.push(["Views", num(t.views) + est("views"), goal("views"), "views"]);
     if (vis.reach && t.reach != null) cells.push(["Reach" + (t.real_share >= 0.999 || adj.indexOf("reach") >= 0 ? "" : " (est.)"), num(t.reach) + est("reach"), goal("reach"), "reach"]);
     cells.push(["Engagement", num(t.engagement) + est("engagement"), goal("engagement"), "engagement"]);
-    cells.push(["Avg eng. rate", pct(g.er ? g.er.actual : t.video_er != null ? t.video_er : t.er) + est("er"), g.er ? goal("er") : sig(t.er_grade, "Against creators of the same country, platform and size"), "er"]);
+    cells.push(["Avg eng. rate", pct(g.er ? g.er.actual : t.video_er != null ? t.video_er : t.er) + est("er"), g.er ? goal("er") : sig(t.er_grade, "Against creators of the same platform and size"), "er"]);
     if (vis.clicks && R.clicks && R.clicks.links && R.clicks.has_destination)
       cells.push(["Link clicks", num(t.clicks) + est("clicks"), g.clicks ? goal("clicks") : sig(t.ctr_grade, "Strong from " + bmf(bm.ctr[0]) + "% click-through"), "clicks"]);
     $("mx-scoreline").innerHTML = cells.map(function (c) {

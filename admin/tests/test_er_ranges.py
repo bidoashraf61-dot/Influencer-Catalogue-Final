@@ -1,4 +1,5 @@
-"""Campaigns grade engagement on the same ranges as the creator page: by country, platform and size (Bido 2026-12-27).
+"""Campaigns grade engagement on the same ranges as the creator page: by platform and size, in
+the one country the campaign runs in (Bido 2026-12-27).
 
     python3 admin/tests/test_er_ranges.py
 """
@@ -42,14 +43,22 @@ class Ranges(unittest.TestCase):
         for p, c, f, want in out["r"]:
             got = E.find(p, f, c)
             self.assertEqual(got and [got["low"], got["strong"], got["size"]], want and want[:3], (p, c, f))
-            if want and c in ("SA", "AE", "EG"):
-                self.assertEqual(got["who"], want[3])
+            if got:                                  # the campaign pages never name the country
+                self.assertEqual(got["who"], p + " creators")
 
     def test_country_changes_the_verdict(self):
         self.assertEqual(E.judge("Instagram", 30000, "SA", 2.4, None)["grade"], "good")
         self.assertEqual(E.judge("Instagram", 30000, "AE", 2.4, None)["grade"], "moderate")
         self.assertEqual(E.judge("TikTok", 30000, "SA", None, 4.0)["grade"], "moderate")
         self.assertEqual(E.judge("TikTok", 30000, "EG", None, 4.0)["grade"], "low")
+
+    def test_one_country_for_the_whole_campaign(self):
+        f = E.campaign_country
+        self.assertEqual(f("SA", ["Dubai", "Cairo", "Cairo"]), "SA")                    # where it runs, not where they live
+        self.assertEqual(f(None, ["Jeddah", "Riyadh", "Cairo", None]), "SA")
+        self.assertEqual(f("SA|AE", ["Dubai", "Dubai", "Riyadh", "Cairo", "Cairo", "Cairo"]), "AE")
+        self.assertEqual(f(None, ["Dubai", "Riyadh"]), "SA")
+        self.assertEqual((f("SA|AE", []), f(None, []), f("", ["Unspecified"])), ("SA", "", ""))
 
     def test_each_platform_uses_its_own_rate(self):
         self.assertEqual(E.judge("Instagram", 30000, "SA", 1.0, 9.0)["value"], 1.0)

@@ -1603,7 +1603,7 @@
   // campaign's creators got, with no grade (owner, 2026-10-29: a campaign that is not scored still shows its benchmarks).
   var BAND_ORDER = ["nano", "micro", "mid", "macro", "mega"];
   // The engagement ranges for the creators in view, by platform: each creator is compared with creators of the same
-  // country, platform and size, as on their own page (Bido 2026-12-27). Weighted by posts, like the server's er_by_platform.
+  // platform and size, in the one country the campaign runs in, which the page does not name (Bido 2026-12-27). Weighted by posts, like the server's er_by_platform.
   function erRanges() {
     var out = {};
     (R.creators || []).forEach(function (c) {
@@ -1634,7 +1634,7 @@
     });
     if (ownK.length) rows = ownK.map(function (k) {
       return '<tr><td colspan="4"><small>' + esc(k) + ": engagement, " + erUnit(own[k].basis) + "</small></td></tr>" + own[k].rows.map(function (x) {
-        return "<tr><td>" + esc(x.who.replace(" " + k + " creators", "") + ", " + x.size) + "</td><td>" + x.creators + "</td><td>" + x.range[0] + "–" + x.range[1] + "%</td><td><b>" + pct(x.now) + "</b></td></tr>";
+        return "<tr><td>" + esc(x.size + " followers") + "</td><td>" + x.creators + "</td><td>" + x.range[0] + "–" + x.range[1] + "%</td><td><b>" + pct(x.now) + "</b></td></tr>";
       }).join("");
     });
     if (!rows.length) return "";
@@ -1644,8 +1644,8 @@
     var more = [];
     if (bm.video_er && !ownK.length) more.push("<tr><td>Engagement per view (videos)</td><td></td><td>" + rng(bm.video_er) + "</td><td><b>" + pct(t.video_er) + "</b></td></tr>");
     if (bm.view_rate) more.push("<tr><td>Views per video, as % of followers (median)</td><td></td><td>" + rng(bm.view_rate) + "</td><td><b>" + pct(vrNow, 1) + "</b></td></tr>");
-    return sec("bench", "Benchmarks for these creators", (ownK.length ? "What creators of the same country, platform and size typically get" : "What creators of each size typically get") + ", beside what this campaign's creators got. Shown for reference, not graded.",
-      '<table class="db-table db-table--bench"><thead><tr><th>' + (ownK.length ? "Compared with" : "Creator size") + '</th><th>Creators</th><th>Typical range</th><th>This campaign</th></tr></thead><tbody>'
+    return sec("bench", "Benchmarks for these creators", (ownK.length ? "What creators of the same platform and size typically get" : "What creators of each size typically get") + ", beside what this campaign's creators got. Shown for reference, not graded.",
+      '<table class="db-table db-table--bench"><thead><tr><th>' + "Creator size" + '</th><th>Creators</th><th>Typical range</th><th>This campaign</th></tr></thead><tbody>'
       + (ownK.length ? "" : '<tr><td colspan="4"><small>Engagement rate, % of followers</small></td></tr>') + rows.join("")
       + (more.length ? '<tr><td colspan="4"><small>Videos</small></td></tr>' + more.join("") : "") + "</tbody></table>");
   }
@@ -1709,7 +1709,7 @@
             return gauge("Engagement rate" + (erK.length > 1 ? ", " + esc(k) : ""), erUnit(x.basis), x.range, x.now, erGoal() ? goalGrade(erNow) : gr(x.now, x.range));
           }).join("") : gauge("Engagement rate", "% of views", pb.eng_rate, erNow, erGoal() ? goalGrade(erNow) : gr(erNow, pb.eng_rate)))
         + (links && pb.ctr && sc.mode !== "plat" ? gauge("Click-through", "% of views", pb.ctr, t.ctr, gr(t.ctr, pb.ctr)) : "")
-        + '</div><div class="db-legend2"><span><i class="sw band"></i>Normal range for creators this size' + (erK.length ? " and country" : "") + '</span><span><i class="dot"></i>This campaign now</span></div>' : "";
+        + '</div><div class="db-legend2"><span><i class="sw band"></i>Normal range for creators this size</span><span><i class="dot"></i>This campaign now</span></div>' : "";
       var cb = creatorBench();
       if (!gauges && !cb) out += plainBench();
       if (gauges || cb) out += sec("bench", "Benchmarks for these creators", "What creators of these sizes typically get on these platforms. The shaded range is normal, the dot is where this campaign is now. The low end of a range is what we commit to, the high end is what we aim for.", gauges + cb);

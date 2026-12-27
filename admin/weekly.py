@@ -127,7 +127,7 @@ def verdict(k, r=None):
         l2 = "Engagement rate %.1f%%: %s against the campaign goal of %.1f%%." % (rate, word.get(metrics.goal_grade(rate, goal), "not graded"), goal)
     elif t.get("video_er") is not None:
         g = t.get("video_er_grade")
-        l2 = "Video engagement %.1f%%: %s for these creators' platform, size and country." % (t["video_er"], word.get(g, "not graded")) \
+        l2 = "Video engagement %.1f%%: %s for these creators' platform and size." % (t["video_er"], word.get(g, "not graded")) \
             if bm.get("er_ranges") else "Video engagement %.1f%%: %s against the %.1f%%+ benchmark." % (t["video_er"], word.get(g, "not graded"), bm["video_er"][0])
     elif t.get("er") is not None:
         g = t.get("er_grade")
@@ -231,7 +231,7 @@ def recommend(r):
         elif planned and posts < planned * 0.5:
             bucket, lead = "replace", "Delivered under half of the posts booked"
         elif grade == "low" and (bottom or n < 3):
-            bucket, lead = "replace", "Engagement below the campaign goal" if bm.get("er_goal") else "Engagement below the usual range for their country, platform and size" if c.get("er_judged") else "Engagement below the benchmark for their size"
+            bucket, lead = "replace", "Engagement below the campaign goal" if bm.get("er_goal") else "Engagement below the usual range for their platform and size" if c.get("er_judged") else "Engagement below the benchmark for their size"
         elif posts and (grade == "good" or (top and grade != "low")) and not short:
             bucket, lead = "rebook", "Top results" if top else "Strong engagement"
         elif not posts:

@@ -27,6 +27,7 @@ import random
 import time
 
 import db
+import er_ranges
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS analysis_grants (
@@ -518,7 +519,9 @@ def headline(card, analyses):
     return {"followers": followers, "platforms": plats or ([main] if main else []),
             "avg_views": int(views) if isinstance(views, (int, float)) else None,
             "er": round(float(doc["er"]), 2) if isinstance(doc.get("er"), (int, float)) else None,
-            "er_platform": main, "er_followers": doc.get("followers") or followers,
+            "er_platform": main, "er_followers": doc.get("followers") or followers, "er_basis": doc.get("er_basis"),
+            # the country the full analysis is judged in, so the verdict is the same locked and unlocked (Bido 2026-12-27)
+            "er_country": er_ranges.country(doc.get("location")) or er_ranges.country(card.get("city")),
             "updated": doc.get("updated")}
 
 

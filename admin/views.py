@@ -4343,8 +4343,8 @@ def benchmarks_card(bm):
                    for key, label in [("fake_followers", "Fake followers % of audience"),
                                       ("fake_likers", "Fake likers % of likes")])
     return ("<h2>Benchmarks</h2><div class='card'><p class='sub'>What the report calls good (green), moderate (amber) "
-            "or low (red). Instagram and TikTok engagement is graded on the range for the creator's country, platform and size "
-            "instead, the one on their creator page; the engagement figures here cover the other platforms. "
+            "or low (red). Instagram and TikTok engagement is graded on the range for the campaign's country, the platform and the creator's size "
+            "instead; the engagement figures here cover the other platforms. "
             "Campaigns add their own targets on the Setup tab.</p>"
             "<table><thead><tr><th>Engagement rate % by tier</th><th>Good from</th><th>Moderate from</th></tr></thead><tbody>"
             + er_rows + other + "</tbody></table>"

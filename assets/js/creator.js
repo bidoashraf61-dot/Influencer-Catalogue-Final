@@ -746,7 +746,7 @@
   function freeStrip(g) {
     var hl = g.headline || {};
     var plats = (hl.platforms || []).map(function (p) { return '<span class="pp-free__pm" title="' + esc(p) + '">' + icon(p) + "</span>"; }).join("");
-    var eg = erGuide(hl.er_followers || hl.followers, hl.er_platform || PLAT || (hl.platforms || [])[0], hl.er_basis, marketOf(hl));
+    var eg = erGuide(hl.er_followers || hl.followers, hl.er_platform || PLAT || (hl.platforms || [])[0], hl.er_basis, hl.er_country || marketOf(null));
     return '<section class="pp-free" aria-label="Headline numbers"><dl>' +
       "<div><dt>Followers</dt><dd>" + (hl.followers ? num(hl.followers) : "—") + "</dd></div>" +
       '<div><dt>Platforms</dt><dd><span class="pp-free__pms">' + (plats || "—") + "</span></dd></div>" +
@@ -864,13 +864,14 @@
   // tick is the typical level. Guides by size: engagement = likes + comments
   // per 100 followers (strong / typical), comments ≈ 3% of reactions,
   // reach ≈ share of followers who see a post.
-  var SIZE_ER = [[10000, 4, 2], [50000, 3, 1.5], [500000, 2, 1], [1000000, 1.5, 0.8], [Infinity, 1, 0.5]];
-  function refs(f) {
+  // Likes and comments follow the engagement range above them (g, the world Instagram guide), split 97 / 3. TikTok is
+  // measured on views, and under 1K followers there is no range, so there they carry no mark (Bido 2026-12-27).
+  function refs(f, g) {
     if (!f) return null;
-    var er = SIZE_ER.filter(function (x) { return f < x[0]; })[0];
-    var reach = [f * 0.30, f * 0.10];
-    return { likes: [f * er[1] / 100 * 0.97, f * er[2] / 100 * 0.97], comments: [f * er[1] / 100 * 0.03, f * er[2] / 100 * 0.03],
-             reach: reach, impressions: [reach[0] * 1.5, reach[1] * 1.5], views: reach, shares: [f * er[1] / 100 * 0.05, f * er[2] / 100 * 0.05],
+    var reach = [f * 0.30, f * 0.10], ig = g && /Instagram/.test(g.name);
+    function part(x) { return ig ? [f * g.strong / 100 * x, f * g.b / 100 * x] : undefined; }
+    return { likes: part(0.97), comments: part(0.03), shares: part(0.05),
+             reach: reach, impressions: [reach[0] * 1.5, reach[1] * 1.5], views: reach,
              story: [f * 0.08, f * 0.04] };
   }
   /* Views, likes and comments in Saudi Arabia, the UAE and Egypt: low line and strong line as a % of followers, by the same
@@ -893,7 +894,7 @@
   }
   function scaled(items, colour, who) {
     return '<div class="pp-rows">' + items.map(function (r) {
-      if (!r.ref || r.v == null || r.text === "Hidden") return '<div class="pp-row"><span>' + r.label + '</span><i class="pp-row__bar' + (who ? " pp-row__bar--none" : "") + '"></i><strong>' + r.text + "</strong></div>";
+      if (!r.ref || r.v == null || r.text === "Hidden") return '<div class="pp-row"><span>' + r.label + '</span><i class="pp-row__bar pp-row__bar--none"></i><strong>' + r.text + "</strong></div>";
       // the bar runs a little past the strong line, so both marks can be seen: thin = typical, thick = strong
       var strong = r.ref[0], typ = r.ref[1], top = strong * 1.25, g = refWord(r.v, r.ref), at = function (x) { return Math.min(100, x / top * 100).toFixed(1); };
       return '<div class="pp-row"><span>' + r.label + '</span><i class="pp-row__bar pp-row__bar--ref" title="' + (who ? "Typical from " + num(typ) + ", strong from " + num(strong) : "For creators this size: typical " + num(typ) + ", strong " + num(strong)) + '"><b class="' + g + '" style="width:' + Math.max(2, at(r.v)) + "%" + (colour ? ";background:" + colour : "") + '"></b><u style="left:' + at(typ) + '%"></u><u class="is-strong" style="left:' + at(strong) + '%"></u></i><strong>' + r.text + tagFor(g, "For creators this size: typical " + num(typ) + ", strong " + num(strong)) + "</strong></div>";
@@ -1207,6 +1208,7 @@
   function renderPerf(a) {
     var list = [];
     function erBlock(v, note, label, g) {
+      if (g && /average for creators this size/i.test(note || "")) note = "";   // the range is the one verdict
       return '<div class="pp-er"><span class="pp-er__label">' + label + "</span><b>" + pct2(v) + "</b>" + erTag(v, g) + erScale(v, g) + (note ? "<p>" + esc(note) + "</p>" : "") + "</div>";
     }
     var all = [];
@@ -1217,7 +1219,7 @@
     else if (a.likes_hidden) all.push({ label: "Average likes", v: 0, text: "Hidden" });
     if (a.avg_comments != null) all.push({ label: "Average comments", v: a.avg_comments, text: num(a.avg_comments) });
     var fol = a.followers || (D.creator && D.creator.followers), eg = erGuide(fol, a.platform || PLAT, a.er_basis, marketOf(a));
-    var R = refs(fol), Mk = marketRefs(fol, a.platform || PLAT, marketOf(a)), who = "";
+    var R = refs(fol, erGuide(fol, a.platform || PLAT, "", marketOf(a))), Mk = marketRefs(fol, a.platform || PLAT, marketOf(a)), who = "";
     if (Mk) { var mg = erGuide(fol, a.platform || PLAT, "", marketOf(a)); who = mg.name + ", " + mg.size; }
     function tag(list, map) { if (R) list.forEach(function (x) { x.ref = (Mk || R)[map[x.label]]; }); return list; }
     var M = { "Estimated impressions": "impressions", "Estimated reach": "reach", "Average views": "views", "Average likes": "likes",

@@ -43,9 +43,8 @@ class CreatorLabels(unittest.TestCase):
     def test_words_agree_with_the_marks(self):
         guide = re.search(r"^  var ER_GUIDE = \{.*?^  \};", JS, re.S | re.M).group(0)
         market = re.search(r"^  var MARKET_ER = \{.*?^  \};", JS, re.S | re.M).group(0)
-        size = re.search(r"^  var SIZE_ER = .*?;$", JS, re.M).group(0)
         msize = re.search(r"^  var MARKET_SIZE = \{.*?^  \};", JS, re.S | re.M).group(0)
-        code = "\n".join([guide, market, size, msize] + [func(n) for n in ("erGuide", "erWord", "refWord", "refs", "marketRefs")]) + """
+        code = "\n".join([guide, market, msize] + [func(n) for n in ("erGuide", "erWord", "refWord", "refs", "marketRefs")]) + """
         var bad = [], n = 0;
         [1200, 7e3, 3e4, 7e4, 159e3, 7e5, 3e6].forEach(function (f) {
           ["instagram", "tiktok"].forEach(function (p) { ["", "SA", "AE", "EG", "MA"].forEach(function (cc) {
@@ -54,7 +53,9 @@ class CreatorLabels(unittest.TestCase):
             for (var v = 0; v < 30; v += 0.01) { n++; var w = erWord(v, g);
               if ((v > g.b) !== (w === "above" || w === "good") && v !== g.b) bad.push([p, f, v, w]);
               if ((v >= g.strong) !== (w === "good")) bad.push([p, f, v, w]); } }); });
-          var R = refs(f);
+          var G = erGuide(f, "instagram", "", ""), R = refs(f, G), T = refs(f, erGuide(f, "tiktok", "", ""));
+          if (T.likes || T.comments || T.shares || refs(f, null).likes) bad.push(["mark without a range", f]);
+          if (Math.abs((R.likes[0] + R.comments[0]) / f * 100 - G.strong) > 1e-6 || Math.abs((R.likes[1] + R.comments[1]) / f * 100 - G.b) > 1e-6) bad.push(["likes off the range", f]);
           Object.keys(R).forEach(function (k) { for (var i = 0; i < 300; i++) { n++; var v = R[k][0] * i / 100, w = refWord(v, R[k]);
             if ((v >= R[k][1]) !== (w === "above" || w === "good") || (v >= R[k][0]) !== (w === "good")) bad.push([k, f, v, w]); } });
         });
