@@ -168,10 +168,12 @@ def demo_codes(code_id):
 def sample_codes(token, codes):
     """The ONE creator whose full analysis a shared selection opens, as a sample (Bido 2026-12-13): the creator pinned in the
     setting share_analysis_sample ({selection token: code}), else the one with the fullest analysis on file. Everyone else in
-    the selection stays locked."""
+    the selection stays locked, unless the selection's token is in the setting share_analysis_full: then all are open."""
     codes = [str(c).strip().upper() for c in (codes or []) if str(c).strip()]
     if not codes:
         return set()
+    if token and token in (db.setting("share_analysis_full") or []):
+        return set(codes)                              # every creator, on the selections Bido names (Bido 2026-12-27)
     pinned = str(((db.setting("share_analysis_sample") or {}) or {}).get(token) or "").strip().upper()
     if pinned and pinned in codes:
         return {pinned}
