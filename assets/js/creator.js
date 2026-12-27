@@ -354,28 +354,38 @@
       if (!tip) return;
       var how = calcOf(text);
       if (how) {
-        el.insertAdjacentHTML("beforeend", ' <i class="pp-tip pp-tip--calc" tabindex="0" role="note" aria-label="' + esc("How it is calculated: " + how[0] + ". " + how[1] + " " + tip) + '">i<span class="pp-tip__box" aria-hidden="true"><small>How it is calculated</small><b>' + esc(how[0]) + "</b><span>" + esc(how[1]) + "</span><span>" + esc(tip) + "</span></span></i>");
+        el.insertAdjacentHTML("beforeend", ' <i class="pp-tip" tabindex="0" role="note" aria-label="' + esc("How it is calculated: " + how[0] + ". " + how[1] + " " + tip) + '">i<span class="pp-tip__in" hidden><small>How it is calculated</small><b>' + esc(how[0]) + "</b><span>" + esc(how[1]) + "</span><span>" + esc(tip) + "</span></span></i>");
         return;
       }
       el.insertAdjacentHTML("beforeend", ' <i class="pp-tip" tabindex="0" role="note" aria-label="' + esc(tip) + '" data-tip="' + esc(tip) + '">i</i>');
     });
   }
-  // A tip near the right edge opens leftwards, so it never runs off the screen.
-  function placeTip(e) {
-    var t = e.target.closest && e.target.closest(".pp-tip"); if (!t) return;
-    if (t.classList.contains("pp-tip--calc")) return placeCalc(t);
-    t.classList.toggle("pp-tip--end", t.getBoundingClientRect().left > window.innerWidth - 280);
+  // One floating box for every info mark, on the page body, so no card cuts it off: kept 12px inside the screen, above
+  // its mark when there is no room below (Bido 2026-12-27).
+  var tipBox = null, tipFor = null;
+  function tipMark(e) { return e.target.closest && e.target.closest(".pp-tip, .pp-trust[data-tip]"); }
+  function placeTip() {
+    var r = tipFor.getBoundingClientRect(), w = tipBox.offsetWidth, h = tipBox.offsetHeight, vw = document.documentElement.clientWidth, vh = window.innerHeight;
+    if (r.bottom < 0 || r.top > vh) return hideTip();
+    tipBox.style.left = Math.max(12, Math.min(r.left, vw - w - 12)) + "px";
+    tipBox.style.top = (r.bottom + 8 + h > vh - 12 && r.top - h - 8 >= 12 ? r.top - h - 8 : r.bottom + 8) + "px";
   }
-  // The calculation box stands on the screen itself, so no card cuts it off: kept 12px inside, above the mark when there is no room below.
-  function placeCalc(t) {
-    var b = t.querySelector(".pp-tip__box"), r = t.getBoundingClientRect(), w = b.offsetWidth, h = b.offsetHeight, vw = document.documentElement.clientWidth;
-    if (!w) return;
-    b.style.left = Math.max(12, Math.min(r.left, vw - w - 12)) + "px";
-    b.style.top = (r.bottom + 8 + h > window.innerHeight - 12 && r.top - h - 8 >= 12 ? r.top - h - 8 : r.bottom + 8) + "px";
+  function showTip(t) {
+    if (tipFor === t && tipBox) return;
+    hideTip();
+    var rich = t.querySelector(".pp-tip__in");
+    tipBox = document.createElement("div"); tipBox.className = "pp-tip__box" + (rich ? " pp-tip__box--calc" : ""); tipBox.setAttribute("aria-hidden", "true");   // the mark's own label says it to a screen reader
+    if (rich) tipBox.innerHTML = rich.innerHTML; else tipBox.textContent = t.getAttribute("data-tip");
+    document.body.appendChild(tipBox); tipFor = t; placeTip();
   }
-  window.addEventListener("scroll", function () { [].forEach.call(document.querySelectorAll(".pp-tip--calc:hover, .pp-tip--calc:focus"), placeCalc); }, { passive: true, capture: true });
-  document.addEventListener("mouseover", placeTip);
-  document.addEventListener("focusin", placeTip);
+  function hideTip() { if (tipBox) tipBox.remove(); tipBox = tipFor = null; }
+  ["mouseover", "focusin", "click"].forEach(function (ev) { document.addEventListener(ev, function (e) { var t = tipMark(e); if (t) showTip(t); else if (ev === "click") hideTip(); }); });
+  ["mouseout", "focusout"].forEach(function (ev) {
+    document.addEventListener(ev, function (e) { var t = tipMark(e); if (t && t === tipFor && !t.contains(e.relatedTarget) && (ev === "focusout" || document.activeElement !== t)) hideTip(); });
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") hideTip(); });
+  window.addEventListener("beforeprint", hideTip);
+  window.addEventListener("scroll", function () { if (tipFor) { if (tipFor.isConnected) placeTip(); else hideTip(); } }, { passive: true, capture: true });
 
   function render() {
     var c = D.creator;
