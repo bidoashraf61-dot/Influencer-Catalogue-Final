@@ -443,7 +443,7 @@
       line: "The best post here reached " + num(best) + " " + bestKind + (a.avg_views ? ", against " + num(a.avg_views) + " on an average post." : ".") });
     if (a.er != null) out.push({ sec: "pp-h-perf", fig: pct2(a.er), head: "engagement rate",
       line: (a.avg_reel_plays != null || a.avg_reel_likes != null || a.reels_er != null ? "Across all posts, engagement is " : "Engagement is ") + pct2(a.er) + (a.avg_likes && !a.likes_hidden ? ", with about " + num(a.avg_likes) + " likes" + (a.avg_comments ? " and " + num(a.avg_comments) + " comments" : "") + " a post." : ".") });
-    var brands = (a.brands || []).filter(function (b) { return b && b.logo; }), ci = a.creator_interests || [];
+    var brands = (a.brands || []).filter(function (b) { return b && b.logo; }), ci = a.limited ? [] : a.creator_interests || [];
     if (brands.length) out.push({ sec: "pp-collab-sec", line: "Has worked with or mentioned " + brands.length + (brands.length === 1 ? " brand." : " brands.") });
     if (ci.length) out.push({ sec: "pp-net-sec", line: "Talks most about " + ci.slice(0, 3).join(", ").toLowerCase() + "." });
     var tags = (a.hashtags || []).filter(function (h) { return String(h.tag).charAt(0) !== "@"; });
@@ -455,8 +455,8 @@
     });
     var cards = storyCards(a);
     if (!cards.length) return;
-    var box = document.createElement("nav"); box.id = "pp-story"; box.className = "pp-story"; box.setAttribute("aria-label", "Key facts");
-    box.innerHTML = '<h2 class="pp-story__h">Key facts</h2><div class="pp-facts" data-n="' + cards.length + '">' + cards.map(function (o) {
+    var box = document.createElement("nav"); box.id = "pp-story"; box.className = "pp-story"; box.setAttribute("aria-label", "Key facts about views");
+    box.innerHTML = '<h2 class="pp-story__h">Key facts about views</h2><div class="pp-facts" data-n="' + cards.length + '">' + cards.map(function (o) {
       var t = $(o.sec), off = !t || t.closest("[hidden]");   // a section that is left out has nothing to jump to
       return "<" + (off ? 'div class="pp-fact pp-fact--still"' : 'a class="pp-fact" href="#' + o.sec + '" data-sec="' + o.sec + '"') + "><strong>" + esc(o.t) + '</strong><span class="pp-fact__top"><b class="pp-fact__fig">' + esc(o.fig) + '</b><span class="pp-fact__say">' + esc(o.head) + '</span></span><span class="pp-fact__data">' + o.art + "</span></" + (off ? "div>" : "a>");
     }).join("") + "</div>";
@@ -1267,9 +1267,9 @@
     if (out) $("pp-perf").insertAdjacentHTML("beforeend", out);
   }
 
-  /* creator interests and languages; the brands are in Brand collaborations, once */
+  /* creator interests and languages; the brands are in Brand collaborations, once. Interests stay locked on a limited analysis (Bido 2026-12-27) */
   function renderNetwork(a) {
-    var out = "", ci = a.creator_interests || [], langs = a.content_languages || [];
+    var out = "", ci = a.limited ? [] : a.creator_interests || [], langs = a.content_languages || [];
     if (ci.length) out += '<div class="pp-card"><h3 class="pp-h3">Creator interests</h3><div class="pp-chips">' + ci.map(function (x) { return '<span class="pp-chip">' + esc(x) + "</span>"; }).join("") + "</div></div>";
     else out += lockCard("Creator interests");
     if (langs.length) out += '<div class="pp-card"><h3 class="pp-h3">Content languages</h3><div class="pp-chips">' + langs.map(function (x) { return '<span class="pp-chip">' + esc(x) + "</span>"; }).join("") + "</div></div>";

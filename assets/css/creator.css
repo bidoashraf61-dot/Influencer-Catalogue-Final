@@ -653,7 +653,9 @@ html.pp-printing .pp-post__media[data-live] > .pp-post__none { visibility: visib
 .pp-photo .pp-handle { flex: 1 1 auto; justify-content: center; gap: 5px; padding: 0 8px; min-height: 36px; font-size: 14px; }
 .pp-photo .pp-handle svg { width: 18px; height: 18px; flex: none; }
 .pp-photo .pp-handle.is-analysed { background: var(--lime); box-shadow: none; }
-.pp-photo .pp-handle.is-analysed:hover { background: var(--ink); }
+/* On the black cover a black hover made the button vanish (Bido 2026-12-27): it swaps lime and white instead. */
+.pp-photo .pp-handle:hover, .pp-photo .pp-handle:hover em { background: #e8ff76; color: var(--ink); }
+.pp-photo .pp-handle.is-analysed:hover, .pp-photo .pp-handle.is-analysed:hover em { background: var(--white); color: var(--ink); }
 .pp-id .pp-fields > .pp-key { margin: 0; }
 @media (min-width: 700px) {
   .pp-id { --gap: 28px; column-gap: var(--gap); grid-template-columns: fit-content(260px) auto minmax(0, 1fr) auto; grid-template-rows: repeat(4, auto) 1fr repeat(3, auto); }
