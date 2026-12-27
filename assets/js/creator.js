@@ -410,7 +410,7 @@
     var out = [], reel = a.avg_views == null, V = reel ? a.avg_reel_plays : a.avg_views, F = a.followers || D.creator.followers, kind = reel ? "Reel" : "post";
     if (!V) return out;
     var cs = (a.audience || {}).countries || [], top = cs.filter(function (x) { return /saudi/i.test(landName(x)); })[0] || cs[0];
-    if (top && top.pct) out.push({ sec: "pp-aud-sec", t: "Views from " + landName(top), fig: "~" + num(Math.round(V * top.pct / 100)), head: "on an average " + kind + " (estimate)", art: factBar(landName(top), Math.round(top.pct) + "%", top.pct, true) + factBar("Other countries", (100 - Math.round(top.pct)) + "%", 100 - top.pct) });
+    if (top && top.pct && (a.audience || {}).basis !== "active") out.push({ sec: "pp-aud-sec", t: "Views from " + landName(top), fig: "~" + num(Math.round(V * top.pct / 100)), head: "on an average " + kind + " (estimate)", art: factBar(landName(top), Math.round(top.pct) + "%", top.pct, true) + factBar("Other countries", (100 - Math.round(top.pct)) + "%", 100 - top.pct) });
     if (F) { var x = V / F; out.push({ sec: "pp-h-perf", t: "Views compared with followers", fig: x >= 1 ? x.toFixed(1) + "×" : pct(x * 100, 0), head: x >= 1 ? "as many views as followers" : "of the follower count", art: factPair("Average views", V, "Followers", F) }); }
     var views = function (l) { return (l || []).filter(function (p) { return p.views > 0; }); };
     var seen = {}, all = views((a.recent_posts || []).concat(a.sponsored_posts || [])).filter(function (p) { return seen[p.url] ? false : (seen[p.url] = 1); }).map(function (p) { return p.views; }).sort(function (m, n) { return n - m; });
@@ -431,8 +431,8 @@
       else if (!best && p.likes != null) { best = p.likes; bestKind = "likes"; }
     });
     var au = a.audience || {}, cs = au.countries || [];
-    if (cs.length) out.push({ sec: "pp-aud-sec", fig: pct(cs[0].pct, 0), head: "of the audience in " + landName(cs[0]),
-      line: pct(cs[0].pct, 0) + " of the audience is in " + landName(cs[0]) + (cs[1] ? ", then " + landName(cs[1]) + " at " + pct(cs[1].pct, 0) : "")
+    if (cs.length) out.push({ sec: "pp-aud-sec", fig: pct(cs[0].pct, 0), head: (au.basis === "active" ? "of the active audience in " : "of the audience in ") + landName(cs[0]),
+      line: pct(cs[0].pct, 0) + (au.basis === "active" ? " of the active audience is in " : " of the audience is in ") + landName(cs[0]) + (cs[1] ? ", then " + landName(cs[1]) + " at " + pct(cs[1].pct, 0) : "")
         + (au.gender && au.gender.female != null ? "; " + pct(au.gender.female, 0) + " women." : ".") });
     if (a.fake_followers_pct != null) {
       var real = Math.max(0, 100 - a.fake_followers_pct);
@@ -1294,10 +1294,10 @@
 
   /* audience: followers and, when on file, likers */
   function renderAudience(a) {
-    var list = [{ label: "Followers", au: a.audience || {} }];
+    var act = (a.audience || {}).basis === "active", list = [{ label: act ? "Active audience" : "Followers", au: a.audience || {} }];
     if (a.audience_likers && Object.keys(a.audience_likers).length) list.push({ label: "Likers", au: a.audience_likers });
     $("pp-aud-sec").hidden = false;
-    tabs("pp-aud-tabs", "pp-aud", list, function (t) { return audience(t.au, t.label === "Followers"); });
+    tabs("pp-aud-tabs", "pp-aud", list, function (t) { return (act && t.au === a.audience ? '<p class="pp-aud-basis" style="margin:0 0 14px"><b>Active audience:</b> the people who comment on the posts, not all followers. Estimated from a sample' + (/^\d{4}-\d\d-\d\d$/.test(t.au.read || "") ? ", " + new Date(t.au.read + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "") + ".</p>" : "") + audience(t.au, t.label !== "Likers"); });
   }
   function bars(items, key, colour) {
     if (!items || !items.length) return "";

@@ -6415,7 +6415,7 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
     LIMITED_KEEP = ("platform", "handle", "followers", "updated", "source", "photo", "location", "account_type",
                     "bio", "bio_ai", "avg_views", "avg_reel_plays", "er", "er_basis", "reels_er", "avg_likes",
                     "avg_reel_likes", "likes_hidden", "creator_interests")
-    LIMITED_AUDIENCE = ("gender", "countries", "interests")   # interests opened 2026-12-26 (Bido)
+    LIMITED_AUDIENCE = ("gender", "countries", "interests", "basis", "read")   # interests opened 2026-12-26 (Bido)
 
     def _listed_email(self, setting):
         allowed = {str(e).strip().lower() for e in (db.setting(setting) or [])}
@@ -6453,6 +6453,23 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
             out[p] = keep
         return out
 
+    def active_audience(self, code, analyses, share=None):
+        """Setting ``audience_active`` {selection token: {read, creators: {code: {platform: {countries, gender}}}}}: on that
+        selection's client link only, these creators show the audience that comments (Bido 2026-12-27). It replaces the
+        whole follower audience, so the two kinds are never mixed; creator_analysis and every other page stay as they are."""
+        conf = db.setting("audience_active") or {}
+        if not conf:
+            return analyses
+        if share is None:       # signed in: only the link in this request counts, never one kept in the cookie
+            q = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(self.path).query)).get("r")
+            share = report_shares.valid(q, "selection") if q else None
+        if share is None or share["kind"] != "selection":
+            return analyses
+        one = conf.get(share["ref"]) or {}
+        mine = (one.get("creators") or {}).get(str(code).upper()) or {}
+        return {p: (dict(d, audience=dict(mine[p], basis="active", read=one.get("read"))) if mine.get(p) else d)
+                for p, d in analyses.items()}
+
     def api_creator(self, code):
         """One creator for the analysis page: the public card facts always,
         the full analysis when one is uploaded."""
@@ -6477,7 +6494,7 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
             gate = {"state": "unlocked", "headline": gating.headline(card, every), "sample_full": False, "shared": True}
             out = {"ok": True, "creator": card, "platforms": plats, "requested": [], "gate": gate,
                    "analyses": self.strip_limited(r["code"], (lambda an: an if shared["kind"] == "selection" else self.strip_fake(r["code"], an))(
-                       {p: analysis.with_media_urls(a["data"], r["code"], BASE) for p, a in every.items()})),   # the sample on a selection link shows fake followers too (Bido 2026-12-13)
+                       self.active_audience(r["code"], {p: analysis.with_media_urls(a["data"], r["code"], BASE) for p, a in every.items()}, shared))),   # the sample on a selection link shows fake followers too (Bido 2026-12-13)
                    "benchmarks": metrics.benchmarks(), "public": True,
                    "shared": {"label": shared["label"] or "", "expires_at": shared["expires_at"]}}
             return self.send_json(200, self.public_strip(out), self.cors() + [("Cache-Control", "no-store")])
@@ -6511,8 +6528,8 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
                                   self.cors() + [("Cache-Control", "no-store")])
         return self.send_json(200, {"ok": True, "creator": card,
                                     "platforms": plats,
-                                    "analyses": self.strip_limited(r["code"], self.strip_fake(r["code"], {p: analysis.with_media_urls(a["data"], r["code"], BASE)
-                                                                           for p, a in every.items()})),
+                                    "analyses": self.strip_limited(r["code"], self.strip_fake(r["code"], self.active_audience(r["code"], {
+                                        p: analysis.with_media_urls(a["data"], r["code"], BASE) for p, a in every.items()}))),
                                     "requested": asked, "gate": gate,
                                     "benchmarks": metrics.benchmarks()},
                               self.cors() + [("Cache-Control", "no-store")])
