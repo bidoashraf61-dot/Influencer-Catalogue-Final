@@ -81,6 +81,7 @@ import actions  # noqa: E402
 import history  # noqa: E402
 import fx  # noqa: E402
 import analysis  # noqa: E402
+import mergeall
 import links  # noqa: E402
 import metrics  # noqa: E402
 import plans  # noqa: E402
@@ -1374,9 +1375,12 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
                 editing=editing,
                 q=(query.get("q") or "").strip(),
                 bands=db.tier_bands(),
-                tab=query.get("tab"), dupes=db.duplicate_groups(),
+                tab=query.get("tab"), dupes=[] if mergeall.JOB["running"] else db.duplicate_groups(),
+                merging=mergeall.JOB["running"],
                 page_no=page, pages=pages, total=total, per_page=ROSTER_PAGE,
                 dates=(d_from if t_from is not None else "", d_to if t_to is not None else "")))
+        if path == "/roster/merge-all/status":
+            return self.send_json(200, mergeall.JOB)
         if path == "/roster/quality":
             return self.roster_quality(query)
         if path == "/roster/review":
@@ -2203,6 +2207,8 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
             return self.post_roster_bulk()
         if path == "/roster/merge":
             return self.post_roster_merge()
+        if path == "/roster/merge-all":
+            return self.post_roster_merge_all()
         if path == "/roster/quality/run":
             return self.post_roster_quality_run()
         if path == "/roster/quality/decide":
@@ -3532,6 +3538,15 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
         return self.redirect(back + ("&" if "?" in back else "?") + "ok=" + urllib.parse.quote(
             "Combined %s into %s: every platform, link, analysis, selection and campaign is kept on %s. Undo from History if it was a mistake." % (", ".join(done) or "nothing", keep, keep)))
 
+    def post_roster_merge_all(self):
+        """Every duplicate group at once, in the background (mergeall.py)."""
+        self.form_body()
+
+        def fresh():
+            Handler._pairs_cache = (0, None)
+        mergeall.start(Handler.merge_one, fresh)          # already running: the page shows its progress
+        return self.redirect("/roster?tab=dupes")
+
     # --------------------------------------------- roster quality (items 224-225) --
 
     _pairs_cache = (0, None)
@@ -3598,15 +3613,20 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
             return self.redirect(back + sep + "ok=" + urllib.parse.quote("%d kept: off this list until new evidence appears." % n))
         return self.redirect(back + sep + "e=" + urllib.parse.quote("Choose Archive or Keep."))
 
-    def merge_one(self, keep, drop):
+    @staticmethod
+    def merge_one(keep, drop):
         label = "Merged duplicate %s into %s" % (drop, keep)
         # selections that list the duplicate
         with db.connect() as conn:
-            sels = conn.execute("SELECT id, codes, prices, costs FROM selections").fetchall()
+            sels = conn.execute("SELECT * FROM selections").fetchall()
+        in_sels, had_keep = [], set()
         for sel in sels:
             codes = json.loads(sel["codes"] or "[]")
             if drop not in codes:
                 continue
+            in_sels.append(sel["id"])
+            if keep in codes:
+                had_keep.add(sel["id"])
             with history.tracked("selection", sel["id"], label):
                 new = []
                 for c in codes:
@@ -3623,6 +3643,8 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
                 with db.connect() as conn:
                     conn.execute("UPDATE selections SET codes=?, prices=?, costs=?, updated_at=? WHERE id=?",
                                  (json.dumps(new), json.dumps(prices), json.dumps(costs), db.now(), sel["id"]))
+                    for col, val in mergeall.recode_selection(sel, keep, drop).items():      # tags, groups, platforms, notes
+                        conn.execute("UPDATE selections SET %s = ? WHERE id = ?" % col, (val, sel["id"]))
         # campaigns that include the duplicate
         with db.connect() as conn:
             camps = [r[0] for r in conn.execute(
@@ -3671,11 +3693,7 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
         for field in ("photo", "city", "nationality", "interest", "note", "price_from", "price_to", "rating", "cost"):
             if field in row and not row.get(field) and d[field]:
                 row[field] = d[field]
-        have = {(p["platform"], (p.get("url") or "").lower()) for p in db.split_profiles(k["profiles"] or "")}
-        profs = db.split_profiles(k["profiles"] or "")
-        for p in db.split_profiles(d["profiles"] or ""):
-            if (p["platform"], (p.get("url") or "").lower()) not in have:
-                profs.append(p)
+        profs = mergeall.add_profiles(db.split_profiles(k["profiles"] or ""), db.split_profiles(d["profiles"] or ""))
         row["profiles"] = json.dumps(profs)
         # One creator on several platforms: the platform list and the total reach
         # are the sum of what both records knew.
@@ -3697,6 +3715,7 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
         with history.tracked("creator", keep, label):
             with db.connect() as conn:
                 db.upsert_creator(row, conn)
+            mergeall.carry(keep, drop, in_sels, had_keep)      # approvals, licences, clicks, tone, cost...
         # the duplicate goes (its photo to the bin unless the kept creator took it)
         with history.tracked("creator", drop, label):
             if d["photo"] and not adopted_photo:

@@ -63,3 +63,6 @@ assets/welcome/onboarding-film.mp4
 
 # Trial share links (item 271): the demo template and each link's copy. Built on the server, never committed.
 admin/trial/
+
+# What Merge all saved before folding duplicates together: creator data.
+admin/merge_backups/

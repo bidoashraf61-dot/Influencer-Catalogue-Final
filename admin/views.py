@@ -1943,6 +1943,36 @@ def duplicate_group_card(group, back=None):
     return "<div class='card dups'>" + members + "</div>"
 
 
+def merge_all_bar(dupes):
+    """The Merge all button over the Duplicates list."""
+    n, extra = len(dupes), sum(len(g) - 1 for g in dupes)
+    return ("<form class='mergeall' method='post' action='" + u("/roster/merge-all") + "' data-confirm-title='Merge all duplicates?' "
+            "data-confirm-ok='Merge all' data-confirm='" + str(n) + (" person is" if n == 1 else " people are") + " listed more than once. Each becomes one card, and "
+            + str(extra) + (" extra record is" if extra == 1 else " extra records are") + " folded in with "
+            + ("its" if extra == 1 else "their") + " platforms, analyses, selections, approvals and campaigns.'>"
+            "<div><b>" + str(n) + (" person" if n == 1 else " people") + " listed more than once</b><p class='price-hint'>The record that stays is the one already on the most selections and campaigns, then the "
+            "one with the most analyses, then the most followers.</p></div>"
+            "<button class='btn lime'>" + ui.icon("merge", 16) + " Merge all</button></form>")
+
+
+def merging_panel():
+    """Shown instead of the Duplicates list while Merge all runs."""
+    return ("<div class='card mergeall-run' role='status' aria-live='polite'><b id='ma-t'>Merging duplicates…</b>"
+            "<progress id='ma-p' max='1' value='0' aria-label='Merge progress'></progress>"
+            "<p class='price-hint'>You can leave this page, it carries on.</p></div>"
+            "<script>(function(){function tick(){fetch('" + u("/roster/merge-all/status") + "',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){"
+            "if(!j.running){location.href='" + u("/roster") + "?tab=dupes&'+(/^Stopped/.test(j.message)?'e=':'ok=')+encodeURIComponent(j.message||'Done.');return}"
+            "var p=document.getElementById('ma-p');p.max=j.total||1;p.value=j.done;"
+            "document.getElementById('ma-t').textContent=j.total?'Merging duplicates: '+j.done+' of '+j.total:'Merging duplicates…';setTimeout(tick,1500)"
+            "}).catch(function(){setTimeout(tick,4000)})}tick()})();</script>")
+
+
+MERGE_CSS = ("<style>.mergeall{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 16px}"
+             ".mergeall p{margin:4px 0 0}.mergeall .btn{flex:none}"
+             ".mergeall-run progress{display:block;width:100%;height:10px;margin:12px 0;accent-color:#111}"
+             "@media(max-width:560px){.mergeall{flex-direction:column;align-items:stretch}.mergeall .btn{justify-content:center}}</style>")
+
+
 def _bulk_bar(q=""):
     """The bar that appears when creators are ticked: one action for all of them."""
     import db as _db
@@ -1972,7 +2002,7 @@ def _bulk_bar(q=""):
 def roster_page(creators, error=None, message=None, cities=None, tiers=None,
                 nationalities=None, interests=None, editing=None, q="",
                 bands=None, page_no=1, pages=1, total=None, per_page=100,
-                dates=("", ""), tab=None, dupes=None):
+                dates=("", ""), tab=None, dupes=None, merging=False):
     d_from, d_to = dates or ("", "")
     filtered = bool(q or d_from or d_to)
     tiers = tiers or []
@@ -2139,12 +2169,14 @@ def roster_page(creators, error=None, message=None, cities=None, tiers=None,
         "<button class='btn lime' style='margin-top:12px'>" + ui.icon("image", 16) + " Attach photos</button></form></div></div>")
 
     dupes = dupes or []
-    if dupes:
+    if merging:
+        dup_panel = MERGE_CSS + merging_panel()
+    elif dupes:
         dgroups = "".join(duplicate_group_card(g) for g in dupes)
         dup_panel = ("<p class='sec-desc'>These creators share a profile link or handle, so they are probably one person. "
                      "They are combined into one creator, not thrown away: pick the record whose code stays, and every platform, profile link, analysis, "
                      "selection and campaign from the other is added to it (where both have an analysis for the same platform, the newer is kept). "
-                     "Every merge can be undone from History.</p>" + dgroups)
+                     "History can undo each merge: the record, its selections and campaigns come back; a moved analysis stays on the kept creator.</p>" + MERGE_CSS + merge_all_bar(dupes) + dgroups)
     else:
         dup_panel = ui.empty("check", "No duplicates found", "Creators are checked by profile link and handle. Nothing looks doubled.")
     dup_panel += ("<p class='price-hint'>Cards that share a handle written differently, or the same handle on Instagram and TikTok, are under "
