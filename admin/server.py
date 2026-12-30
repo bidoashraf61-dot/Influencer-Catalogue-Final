@@ -6469,12 +6469,48 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
                     return True
         return False
 
-    def strip_limited(self, code, analyses):
+    # Setting ``selection_posts`` {selection token: {"open": true, "related": {code: {...}}}}: when the analysis is opened from
+    # that selection (its client link, or &sel= from its page), the saved posts are sent although the selection is limited, and
+    # the doctor's posts about the product's subject come with it (Bido 2026-12-28). Every other page is unchanged.
+    POST_KEYS = ("top_posts", "sponsored_posts", "recent_posts")
+
+    def selection_posts(self, code, share=None):
+        conf = db.setting("selection_posts") or {}
+        if not conf:
+            return {}
+        token = None
+        if share is not None:
+            token = share["ref"] if share["kind"] == "selection" else None
+        else:
+            q = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(self.path).query))
+            got = report_shares.valid(q["r"], "selection") if q.get("r") else None
+            token = got["ref"] if got is not None else q.get("sel")
+        one = conf.get(token) if token else None
+        if not one:
+            return {}
+        sel = db.selection(token=token)
+        if sel is None or sel["deleted_at"] or str(code).upper() not in json.loads(sel["codes"] or "[]"):
+            return {}
+        return one
+
+    def related_posts(self, code, share=None):
+        import post_pics
+        mine = (self.selection_posts(code, share).get("related") or {}).get(str(code).upper())
+        if not mine:
+            return None
+        out = dict(mine, posts=[dict(p) for p in mine.get("posts") or []])
+        for p in out["posts"]:
+            pic = post_pics.name(p.get("url"))
+            p["live"] = BASE + "/api/creator-media?" + urllib.parse.urlencode({"c": code, "n": pic}) if pic else None
+        return out
+
+    def strip_limited(self, code, analyses, share=None):
         if not analyses or not self.analysis_limited(code):
             return analyses
+        posts = self.POST_KEYS if self.selection_posts(code, share).get("open") else ()
         out = {}
         for p, d in analyses.items():
-            keep = {k: v for k, v in d.items() if k in self.LIMITED_KEEP}
+            keep = {k: v for k, v in d.items() if k in self.LIMITED_KEEP or k in posts}
             au = d.get("audience") or {}
             keep["audience"] = {k: au[k] for k in self.LIMITED_AUDIENCE if au.get(k)}
             keep["limited"] = True
@@ -6498,11 +6534,20 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
         return {p: (dict(d, audience=dict(mine[p], basis="active", read=one.get("read"))) if mine.get(p) else d)
                 for p, d in analyses.items()}
 
+    def reads_by_link(self, code_id, code):
+        """True when a client link may open this analysis: nobody signed in, or a signed-in client who has no
+        access of their own (Bido 2026-12-27: the analysis opens on every link to the selection). Never the team or a KAM."""
+        if code_id is None:
+            return True
+        if self.admin() or self.admin_like() or self.staff_viewer() or self.kam_clients() is not None:
+            return False
+        return not gating.unlocked(code_id, code)
+
     def api_creator(self, code):
         """One creator for the analysis page: the public card facts always,
         the full analysis when one is uploaded."""
         code_id = self.viewer_code_id()
-        shared = self.report_share("creator", code) if code_id is None else None
+        shared = self.report_share("creator", code) if self.reads_by_link(code_id, code) else None
         if code_id is None and shared is None:
             return self.send_json(401, {"ok": False}, self.cors())
         r = db.creator(code)
@@ -6522,7 +6567,8 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
             gate = {"state": "unlocked", "headline": gating.headline(card, every), "sample_full": False, "shared": True}
             out = {"ok": True, "creator": card, "platforms": plats, "requested": [], "gate": gate,
                    "analyses": self.strip_limited(r["code"], (lambda an: an if shared["kind"] == "selection" else self.strip_fake(r["code"], an))(
-                       self.active_audience(r["code"], {p: analysis.with_media_urls(a["data"], r["code"], BASE) for p, a in every.items()}, shared))),   # the sample on a selection link shows fake followers too (Bido 2026-12-13)
+                       self.active_audience(r["code"], {p: analysis.with_media_urls(a["data"], r["code"], BASE) for p, a in every.items()}, shared)), shared),   # the sample on a selection link shows fake followers too (Bido 2026-12-13)
+                   "related": self.related_posts(r["code"], shared),
                    "benchmarks": metrics.benchmarks(), "public": True,
                    "shared": {"label": shared["label"] or "", "expires_at": shared["expires_at"]}}
             return self.send_json(200, self.public_strip(out), self.cors() + [("Cache-Control", "no-store")])
@@ -6559,6 +6605,7 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
                                     "analyses": self.strip_limited(r["code"], self.strip_fake(r["code"], self.active_audience(r["code"], {
                                         p: analysis.with_media_urls(a["data"], r["code"], BASE) for p, a in every.items()}))),
                                     "requested": asked, "gate": gate,
+                                    "related": self.related_posts(r["code"]),
                                     "benchmarks": metrics.benchmarks()},
                               self.cors() + [("Cache-Control", "no-store")])
 
@@ -6566,7 +6613,7 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
         """A picture from a creator's analysis — post cover, photo or brand
         logo — for a viewer who has unlocked the catalogue."""
         viewer = self.viewer_code_id()
-        shared = self.report_share("creator", str(code or "").strip().upper()) if viewer is None else None
+        shared = self.report_share("creator", str(code or "").strip().upper()) if self.reads_by_link(viewer, str(code or "").strip().upper()) else None
         if viewer is None and shared is None:
             return self.send(401, b"", "text/plain")
         # Post covers and brand logos are part of the locked analysis.
@@ -7174,6 +7221,8 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
             out["role"] = "owner" if shared is not None and shared["kind"] == "selection" else "viewer"
             if shared is not None:
                 out["shared"] = {"label": shared["label"] or "", "expires_at": shared["expires_at"], "prices": bool(shared["prices"])}
+                if shared["kind"] == "selection" and sel["token"] in (db.setting("share_analysis_selections") or []):
+                    out["analysis_open"] = sorted(gating.sample_codes(sel["token"], codes))   # the page link says so too (Bido 2026-12-27)
             out["public"] = True
             db.log("view", None, self.client_ip(), self.headers.get("User-Agent"), "public selection:" + sel["name"][:60])
         return self.send_json(200, out, self.cors())

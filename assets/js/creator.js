@@ -153,8 +153,9 @@
       return;
     }
     if (!c) { unlocked(); $("pp-empty").textContent = "No creator chosen. Open one from the catalogue."; $("pp-empty").hidden = false; return; }
+    var fromSel = /[#&]sel=([A-Za-z0-9_-]+)/.exec(location.hash || "");
     selLink().then(function (tok) {
-      return fetch(API + "/api/creator?c=" + encodeURIComponent(c) + (tok ? "&r=" + encodeURIComponent(tok) : ""), { credentials: "include", cache: "no-store" });
+      return fetch(API + "/api/creator?c=" + encodeURIComponent(c) + (tok ? "&r=" + encodeURIComponent(tok) : "") + (fromSel ? "&sel=" + encodeURIComponent(fromSel[1]) : ""), { credentials: "include", cache: "no-store" });
     })
       .then(function (r) {
         if (r.status === 401) { lock(); return null; }
@@ -417,10 +418,12 @@
     placeAudience(a);
     // A selection with limited analyses leaves out Content and the hashtags altogether (Bido 2026-12-26).
     $("pp-h-perf").closest(".pp-page").hidden = !!(a && a.limited);
+    renderRelated(D.related);
     if (!a) return renderSealed(c);
-    if (a.basic) return renderBasic(a);
+    if (a.basic) { renderBasic(a); $("pp-posts-sec").before($("pp-related-sec")); return; }
     $("pp-posts-sec").before($("pp-real-sec"));   // Followers above the posts (Bido 2026-12-26)
     $("pp-h-real").textContent = "Followers";
+    $("pp-posts-sec").before($("pp-related-sec"));
     renderPosts(a);
     renderRecent(a);
     renderCollab(a);
@@ -563,7 +566,7 @@
     ["pp-posts-sec", "pp-net-sec", "pp-aud-sec", "pp-tags-sec"].forEach(function (id) { $(id).hidden = false; });
     var pend = ["Audience countries, age and gender", "real versus fake followers", "brand affinity"];
     $("pp-sponsored").innerHTML = "";
-    if (a.top_posts && a.top_posts.length) renderPosts(a);
+    if ((a.top_posts && a.top_posts.length) || (a.sponsored_posts && a.sponsored_posts.length)) renderPosts(a);
     renderRecent(a);
     renderCollab(a);
     [["pp-sponsored-sec", "pp-sponsored"], ["pp-recent-sec", "pp-recent"], ["pp-collab-sec", "pp-collab"]].forEach(function (x) {
@@ -1127,6 +1130,35 @@
         + (p.views != null ? "<span>" + ico('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>') + num(p.views) + "</span>" : "") + "</span></span>"
         + (p.er != null ? '<span class="pp-post__date">' + esc(p.er + "% engagement") + "</span>" : (p.date ? '<span class="pp-post__date">' + esc(day(p.date)) + "</span>" : "")) + "</a>";
     }).join("") + "</div>";
+  }
+  /* Relatable posts: the doctor's own videos on the subject of the selection's product (Bido 2026-12-28).
+     Hidden when the server sends none. */
+  function renderRelated(r) {
+    var sec = $("pp-related-sec"), box = $("pp-related"), list = (r && r.posts) || [];
+    sec.hidden = !list.length;
+    if (!list.length) { box.innerHTML = ""; box.onclick = null; return; }
+    var direct = list.filter(function (p) { return p.relevance === "Related"; }).length;
+    var facts = [["Related videos", list.length], ["Directly related", direct], ["Most recent", r.most_recent],
+      [(r.platform || "TikTok") + " followers", r.followers], ["Median views (" + (r.platform || "TikTok") + ")", r.median_views]];
+    box.innerHTML = '<p class="pp-rel__topic">' + esc(r.topic || "") + (r.handle ? " · " + esc("@" + r.handle) : "") + "</p>"
+      + '<dl class="pp-rel__facts">' + facts.filter(function (f) { return f[1] != null && f[1] !== ""; }).map(function (f) {
+        return "<div><dt>" + esc(f[0]) + "</dt><dd>" + esc(f[1]) + "</dd></div>"; }).join("") + "</dl>"
+      + '<div class="pp-posts pp-posts--rel">' + list.map(function (p, i) {
+        return '<a class="pp-post" href="' + esc(p.url) + '" target="_blank" rel="noopener" data-post="' + i + '">'
+          + '<span class="pp-post__media"' + (liveAttr(p.url) ? ' data-live="' + liveAttr(p.url) + '"' : "") + (live(p) ? ' style="background-image:url(\'' + esc(live(p)) + '\')"' : "") + ">"
+          + '<span class="pp-post__play">' + I_PLAY + "</span>"
+          + (p.views ? '<span class="pp-post__nums"><span>' + ico('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>') + esc(p.views) + "</span></span>" : "") + "</span>"
+          + '<span class="pp-rel__title">' + esc(p.title) + "</span>"
+          + '<span class="pp-post__date">' + esc(day(p.date)) + " · " + esc(p.topic) + "</span>"
+          + '<span class="pp-rel__tag' + (p.relevance === "Related" ? "" : " is-part") + '">' + esc(p.relevance) + "</span></a>";
+      }).join("") + "</div>";
+    LIVEPOST.watch(box);
+    box.onclick = function (e) {
+      var el = e.target.closest("[data-post]"); if (!el) return;
+      var p = list[+el.getAttribute("data-post")];
+      if (!ttId(p.url) && !shortcode(p.url)) return;
+      e.preventDefault(); openPost(p.url, shortcode(p.url));
+    };
   }
   /* the posts they made most recently */
   function renderRecent(a) {

@@ -63,6 +63,10 @@ def _on_analysis(code, pic):
         for key in ("top_posts", "sponsored_posts", "recent_posts"):
             if any(name(p.get("url")) == pic for p in d.get(key) or []):
                 return True
+    for one in (db.setting("selection_posts") or {}).values():      # posts about a selection's subject
+        mine = (one.get("related") or {}).get(code) or {}
+        if any(name(x.get("url")) == pic for x in mine.get("posts") or []):
+            return True
     return False
 
 

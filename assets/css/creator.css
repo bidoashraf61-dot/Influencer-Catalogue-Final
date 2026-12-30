@@ -172,6 +172,13 @@
 .pp-posts { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); margin-bottom: 26px; }
 .pp-post { display: flex; flex-direction: column; gap: 6px; text-decoration: none; color: var(--ink); }
 .pp-post__media { position: relative; aspect-ratio: 4 / 5; border-radius: var(--r-md); overflow: hidden; background: #f2f0eb no-repeat center / cover; display: grid; place-items: center; }
+.pp-rel__topic { margin: 0 0 14px; font-size: 16px; }
+.pp-rel__facts { display: flex; flex-wrap: wrap; gap: 14px 34px; margin: 0 0 22px; }
+.pp-rel__facts dt { font-size: 13px; color: var(--gray); }
+.pp-rel__facts dd { margin: 2px 0 0; font-family: var(--heading); font-size: 28px; line-height: 1; }
+.pp-rel__title { font-size: 15px; font-weight: 700; line-height: 1.35; }
+.pp-rel__tag { align-self: flex-start; padding: 3px 10px; border-radius: var(--r-pill); background: var(--ink); color: #fff; font-size: 12px; font-weight: 700; }
+.pp-rel__tag.is-part { background: #f3f1ec; color: var(--ink); }
 .pp-post__none { font-size: 13px; color: var(--gray); }
 /* Live embeds over the saved picture (creator.js LIVEPOST). They never take the click and fade in once loaded.
    TikTok: the 9:16 frame zoomed 1.4x and centred, so it fills the 4:5 card and TikTok's like/comment rail falls
