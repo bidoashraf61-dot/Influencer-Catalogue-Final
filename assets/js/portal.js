@@ -5044,7 +5044,9 @@
     var page = document.body.getAttribute("data-page");
     if (page === "creator") return markCreatorLicence();
     if (page !== "catalogue" && page !== "selection") return;
-    api("GET", "/api/licences").then(function (r) {
+    // An open selection link names its selection, so a reader who is not signed in gets the stamps of its creators.
+    var sm = page === "selection" && /[#&]s=([^&]+)/.exec(location.hash || "");
+    api("GET", "/api/licences" + (sm ? "?link=" + encodeURIComponent("s:" + decodeURIComponent(sm[1])) : "")).then(function (r) {
       if (!r.b || !r.b.ok) return;
       LIC = r.b.licences || {};
       paintLicences();
@@ -5267,6 +5269,7 @@
   function meShared() { if (!meOnce) meOnce = me(6); return meOnce; }
 
   function boot() {
+    if (window.HV_SHARED && window.HV_SHARED.kind === "selection") mountLicences();   // the licence stamps are part of the cards
     if (window.HV_SHARED) return;            // a client report link: no dock, Helvy, edit mode or gate (item 291)
     meShared().then(function (r) {
       if (r.b && r.b.signed_in) {
@@ -5289,6 +5292,7 @@
         }
         shareOnly();
       }
+      if (document.body.getAttribute("data-page") === "selection") mountLicences();   // an open link; a locked one answers 401
       // Not signed in (or the server never answered): the gate is the email sign-in, always. It used to
       // wait for "email_signin" (mail key saved) and otherwise leave the access-code form up (item 181).
       enhanceGate(r.b || {});

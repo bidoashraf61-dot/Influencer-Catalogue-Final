@@ -1139,7 +1139,16 @@ class Handler(portal_api.PortalMixin, BaseHTTPRequestHandler):
         if path == "/api/licences":
             # Advertising licences for the cards: bio claims and verified ones only.
             if not self.viewer_code_id():
-                return self.send_json(401, {"ok": False, "reason": "locked"}, self.cors())
+                # An open selection link: that selection's creators only, without the licence numbers.
+                link = (query.get("link") or "").strip()[:80]
+                psel = self.public_selection(link[2:]) if link[:2] == "s:" else None
+                if psel is None:
+                    return self.send_json(401, {"ok": False, "reason": "locked"}, self.cors())
+                import licence
+                allowed = set(json.loads(psel["codes"] or "[]"))
+                lics = {c: [dict(x, number="") for x in v] for c, v in licence.for_roster().items() if c in allowed}
+                return self.send_json(200, {"ok": True, "licences": lics, "public": True},
+                                      self.cors() + [("Cache-Control", "private, no-cache"), ("Vary", "Cookie")])
             import licence
             return self.send_json(200, {"ok": True, "licences": licence.for_roster()}, self.cors())
         if path == "/api/discover/facets":
