@@ -699,6 +699,7 @@ def build():
 <link rel="apple-touch-icon" href="/assets/app/apple-touch-icon.png"/>
 <link rel="stylesheet" href="{stamp('/assets/css/catalogue.css')}"/>
 <link rel="stylesheet" href="{stamp('/assets/css/portal.css')}"/>
+<script src="{stamp('/assets/js/hv-maw.js')}"></script>
 <link rel="stylesheet" href="{stamp('/assets/css/connect.css')}"/>
 <!-- HELVi Connect app (item 168): install, splash, bottom bar, alerts -->
 <link rel="manifest" href="/manifest.webmanifest"/>
@@ -906,6 +907,7 @@ def build():
 <link rel="apple-touch-icon" href="/assets/app/apple-touch-icon.png"/>
 <link rel="stylesheet" href="{stamp('/assets/css/catalogue.css')}"/>
 <link rel="stylesheet" href="{stamp('/assets/css/portal.css')}"/>
+<script src="{stamp('/assets/js/hv-maw.js')}"></script>
 <link rel="stylesheet" href="{stamp('/assets/css/connect.css')}"/>
 <link rel="stylesheet" href="{stamp('/assets/css/evidence.css')}"/>
 <!-- HELVi Connect app (item 168): install, splash, bottom bar, alerts -->

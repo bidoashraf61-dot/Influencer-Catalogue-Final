@@ -61,6 +61,12 @@ class Pages(unittest.TestCase):
         for p in pages:
             self.assertRegex(p.read_text("utf-8"), re.compile(r"assets/js/hv-maw\.js"), str(p))
 
+    def test_the_built_catalogue_and_selection_pages_load_it(self):
+        """update.sh publishes the two pages this builder writes, not the copies in the repo."""
+        src = (ROOT / "build" / "influencer_catalogue.py").read_text("utf-8")
+        self.assertEqual(src.count("/assets/css/portal.css"), 2)
+        self.assertEqual(src.count("/assets/js/hv-maw.js"), 2)
+
     def test_admin_pages_load_the_rule_too(self):
         import sys
         sys.path.insert(0, str(ROOT / "admin"))
