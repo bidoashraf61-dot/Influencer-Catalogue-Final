@@ -722,6 +722,38 @@ html.pp-printing .pp-post__media[data-live] > .pp-post__none { visibility: visib
   html.pp-printing .pp-id .cx-ideabtn { display: none; }
 }
 
+/* Sample analysis on the cover (Bido 2026-12-30). Wide: one row, Share, Sample analysis, Content ideas. Narrower (the side
+   panel, tablets, phones): Share and Content ideas keep their row, Sample analysis sits under them. */
+.pp-id .pp-samplebtn { min-height: 44px; }
+.pp-id .pp-samplebtn .hv-i { width: 18px; height: 18px; flex: none; }
+.pp-id .pp-samplebtn:focus-visible { outline: 3px solid var(--lime); outline-offset: 3px; }
+.pp-id .pp-actions .rs-share { order: -1; }
+@media screen and (min-width: 1280px) {
+  .pp-id .pp-fields > .pp-actions { flex-wrap: nowrap; }
+  .pp-id .pp-actions .rs-btn { width: auto; }
+}
+@media screen and (max-width: 1279.98px) {
+  .pp-id .pp-fields > .pp-actions { display: contents; }
+}
+@media screen and (min-width: 700px) and (max-width: 1279.98px) {
+  .pp-id .pp-actions > .rs-share { grid-column: 2; grid-row: 5; align-self: end; margin: 18px 0 10px; }
+  .pp-id .pp-fields > .cx-ideabtn { grid-row: 5; align-self: end; margin-bottom: 10px; }
+  .pp-id .pp-actions > .pp-samplebtn { grid-column: 2 / 4; grid-row: 6; justify-self: start; margin: 0 0 24px; }
+}
+/* No Share button (not everyone makes client links): Content ideas starts at the row's own edge. */
+@media screen and (min-width: 700px) and (max-width: 1279.98px) {
+  .pp-id .pp-fields:not(:has(.rs-share)) > .cx-ideabtn { grid-column: 2 / 4; margin-left: 0; }
+  .pp-id .pp-fields:not(:has(.rs-share)):not(:has(> .cx-ideabtn)) .pp-samplebtn { margin-top: 18px; }
+}
+@media screen and (min-width: 700px) and (max-width: 960px) { .pp-id .pp-samplebtn { padding: 0 14px; font-size: 16px; gap: 6px; } }
+@media screen and (max-width: 699.98px) {
+  .pp-id .pp-actions > .rs-share { grid-column: 1; grid-row: 8; margin: 16px 0 0; }
+  .pp-id .pp-fields:not(:has(> .cx-ideabtn)) .rs-share { grid-column: 1 / -1; }
+  .pp-id .pp-fields:not(:has(.rs-share)) > .cx-ideabtn { grid-column: 1 / -1; }
+  .pp-id .pp-actions > .pp-samplebtn { grid-column: 1 / -1; grid-row: 9; margin: 10px 0 0; }
+}
+@media print { .pp-id .pp-samplebtn { display: none; } }
+
 /* A post picture on its way: the first view of a post fetches its cover, about a second (2026-12-22). */
 .pp-post__media.is-pic-wait::before {
   content: ""; position: absolute; inset: 0; background: #ece9e3 linear-gradient(100deg, rgba(255,255,255,0) 30%, rgba(255,255,255,.65) 50%, rgba(255,255,255,0) 70%) 120% 0 / 220% 100% no-repeat;

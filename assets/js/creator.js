@@ -648,6 +648,7 @@
     // Its own heading, then the creator's words in one plain paragraph; the licence badge stands by the name, not here (Bido 2026-12-26).
     var bio = bioLines.join("").trim() ? '<div class="pp-bio"><h2 class="pp-bio__h">Bio' + (a.bio_ai ? " <small>AI summary</small>" : "") + '</h2><div class="pp-bio__text"' + (rtl ? ' dir="rtl" lang="ar"' : "") + ">"
       + bioLines.map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) { return '<bdi>' + esc(l) + "</bdi>"; }).join(" · ") + "</div></div>" : "";
+    SHARE = document.querySelector("#pp-actions .rs-share") || SHARE;
     $("pp-id").innerHTML = '<div class="pp-photo">' + (src ? '<img src="' + esc(src) + '" alt="' + esc(c.name) + '" data-fallback="' + esc(c.code.split("-").pop()) + '">'
       : '<span class="pp-photo__none">' + esc(c.code.split("-").pop()) + "</span>") + (handles ? '<div class="pp-handles">' + handles + "</div>" : "") + "</div>"
       + '<div class="pp-fields">'
@@ -660,10 +661,15 @@
       + '<dl class="pp-key">' + key.map(function (k) { return "<div><dt>" + k[0] + "</dt><dd>" + esc(k[1]) + (k[2] ? " " + k[2] : "") + "</dd></div>"; }).join("") + "</dl>"
       + bio
       // The PDF is on the client report link only (Bido 2026-11-03); this row keeps the Share with client button.
-      + (a && !a.basic && !D.sample ? '<div class="pp-actions" id="pp-actions"></div>' : "")
+      // The sample analysis opens from every profile (Bido 2026-12-30): here on an open analysis, under the cover or in
+      // the request panel on the others.
+      + (a && !a.basic && !D.sample ? '<div class="pp-actions" id="pp-actions"><button type="button" class="cx-btn cx-btn--line pp-samplebtn" id="pp-sample-btn">' + ICON_SAMPLE + "<span>Sample analysis</span></button></div>" : "")
       + "</div>"
       // Helvi Select stands on the cover's floor beside the creator (the report's character, Bido 2026-11-03)
       + '<img class="pp-char" src="../assets/brand/modules/helvi-select-lean-420.webp" srcset="../assets/brand/modules/helvi-select-lean-420.webp 1x, ../assets/brand/modules/helvi-select-lean-840.webp 2x" width="282" height="420" alt="">';
+    var sb = $("pp-sample-btn"); if (sb) sb.addEventListener("click", openSample);
+    // Share is mounted once by report-share.js: a redraw (platform switch, back from the sample) puts the same button back.
+    if (SHARE && $("pp-actions") && window.HVReport && window.HVReport.ref === c.code) $("pp-actions").appendChild(SHARE);
     if (window.hvMaw && said.some(function (l) { return window.hvMaw.bio(l); })) window.hvMaw.mark($("pp-id").querySelector(".pp-name"));
     // a photo that fails to load becomes the creator's number tile, never an empty corner beside the character
     var ph = $("pp-id").querySelector(".pp-photo img[data-fallback]");
@@ -729,17 +735,21 @@
       .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
     return SAMPLE_P;
   }
+  // The selection (&sel=) or client link (&r=) this page was opened from stays in the address, so coming back from the
+  // sample shows the same numbers as before.
+  function from() { return ((location.hash || "").match(/[#&](?:sel|r)=[A-Za-z0-9_-]+/g) || []).map(function (x) { return "&" + x.slice(1); }).join(""); }
+  var REAL = "", SHARE = null, ICON_SAMPLE = ICON_ANALYSIS.replace("<svg ", '<svg class="hv-i" aria-hidden="true" ');
+  function openSample() { REAL = location.hash; location.hash = "#c=" + encodeURIComponent(code()) + from() + "&sample=1"; }
   function sampleButton() {
     var wrap = document.createElement("div");
     wrap.className = "pp-sample";
-    wrap.innerHTML = '<button type="button" class="pp-gbtn pp-gbtn--sample" id="pp-sample-btn" aria-describedby="pp-sample-card">' + hvi("unlock") + "Preview with sample data</button>" +
+    wrap.innerHTML = '<button type="button" class="pp-gbtn pp-gbtn--sample" id="pp-sample-btn" aria-describedby="pp-sample-card">' + ICON_SAMPLE + "Sample analysis</button>" +
       '<div class="pp-sample__card" id="pp-sample-card" role="tooltip" hidden></div>';
     var btn = wrap.querySelector("button"), card = wrap.querySelector(".pp-sample__card");
     var fine = window.matchMedia && matchMedia("(hover: hover) and (pointer: fine)").matches;
     btn.addEventListener("click", function () {
       card.hidden = true;
-      var c = code();
-      location.hash = "#c=" + encodeURIComponent(c) + "&sample=1";
+      openSample();
     });
     if (fine) {
       var timer = 0;
@@ -789,7 +799,8 @@
       '<button type="button" class="pp-gbtn pp-gbtn--back" id="pp-sample-back">Back to real data</button>';
     box.querySelector("button").addEventListener("click", function () {
       var c = code();
-      location.hash = c ? "#c=" + encodeURIComponent(c) : "";
+      var same = REAL && (/[#&]c=([A-Za-z0-9-]+)/.exec(REAL) || [])[1];
+      location.hash = same && same.toUpperCase() === c ? REAL : c ? "#c=" + encodeURIComponent(c) + from() : "";
     });
     return box;
   }
@@ -871,7 +882,7 @@
     [].forEach.call(box.querySelectorAll("button"), function (b) {
       b.addEventListener("click", function () {
         var p = b.getAttribute("data-p");
-        history.replaceState(null, "", "#c=" + encodeURIComponent(D.sample ? code() : c.code) + (D.sample ? "&sample=1" : "") + "&p=" + encodeURIComponent(p));
+        history.replaceState(null, "", "#c=" + encodeURIComponent(D.sample ? code() : c.code) + from() + (D.sample ? "&sample=1" : "") + "&p=" + encodeURIComponent(p));
         render();
       });
     });
